@@ -1,11 +1,12 @@
 """Lead Collection Agent (T3): compiles prospect emails and company details."""
 import csv
+import json
 import re
 import secrets
 import socket
 from html import unescape
 
-from ..context import valid_timezone
+from ..context import sha256, valid_timezone
 from ..email_verification import VerificationError
 from ..web import html_to_text
 
@@ -17,6 +18,36 @@ NEVER_CONTACT = re.compile(
     r"^(no-?reply|do-?not-?reply|postmaster|abuse|mailer-daemon|privacy|legal|dpo|gdpr|security|billing|careers|jobs)[@+.]",
     re.I)
 CONTACT_PAGES = ("", "/contact", "/contact-us", "/about", "/about-us", "/team")
+# CASL s.10(9)(b): an address published with a statement refusing unsolicited commercial
+# messages gives no implied consent. One such statement anywhere on the site skips the site.
+NO_SOLICITATION = re.compile(
+    r"(no|not accept|do not (send|want)|does not (accept|want)|not wish to receive)\s+(any\s+)?"
+    r"((unsolicited|commercial|marketing|sales|promotional)\s+){1,3}(e-?mails?|messages?|solicitations?|offers?|calls?)"
+    r"|\bno solicit(ing|ation|ations)?\b|unsolicited (e-?mails?|messages?|solicitations?) (are|will be) not"
+    r"|aucune sollicitation|pas de sollicitation|sollicitations? non sollicit|ne (pas|aucun).{0,30}sollicitation",
+    re.I)
+GENERIC_MAILBOX = re.compile(
+    r"^(info|contact|hello|hi|office|admin|sales|team|support|help|enquiries|inquiries|general|mail|service|"
+    r"marketing|media|press|accounts|reception|bonjour)$", re.I)
+_PERSONAL = re.compile(r"^([a-z]{2,})[._-]([a-z]{2,})$")
+
+
+def normalise_domain(value):
+    """'https://www.Acme.ca/contact' -> 'acme.ca'."""
+    value = (value or "").strip().lower()
+    value = re.sub(r"^[a-z]+://", "", value).split("/", 1)[0].split(":", 1)[0]
+    return value.removeprefix("www.")
+
+
+def name_from_address(email):
+    """first.last@ gives a first and last name; role mailboxes (info@, sales@) give none."""
+    local = email.split("@", 1)[0].lower()
+    if GENERIC_MAILBOX.match(local):
+        return "", ""
+    match = _PERSONAL.match(local)
+    if not match or GENERIC_MAILBOX.match(match.group(1)):
+        return "", ""
+    return match.group(1).capitalize(), match.group(2).capitalize()
 
 
 def domain_resolves(domain):
@@ -44,7 +75,7 @@ class LeadCollectionAgent:
         return None if accepted else f"mailbox verification: {status}"
 
     def add_lead(self, email, source, first_name="", last_name="", title="", company="", segment="default",
-                 timezone=""):
+                 timezone="", evidence=None):
         """Validate and store one lead. Returns the id, or None when it was refused."""
         email = (email or "").strip().lower()
         match = EMAIL.match(email)
@@ -71,10 +102,12 @@ class LeadCollectionAgent:
         with self.ctx.db.tx():
             cur = self.ctx.db.execute(
                 "INSERT INTO leads(email, first_name, last_name, title, company, domain, segment, timezone,"
-                " source, unsubscribe_token, booking_ref, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                " source, unsubscribe_token, booking_ref, created_at, source_evidence)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (email, first_name.strip(), last_name.strip(), title.strip(),
                  company.strip() or match.group(1), match.group(1), segment.strip() or "default",
-                 timezone or None, source, secrets.token_urlsafe(24), secrets.token_urlsafe(9), self.ctx.now_iso()),
+                 timezone or None, source, secrets.token_urlsafe(24), secrets.token_urlsafe(9), self.ctx.now_iso(),
+                 json.dumps(evidence, sort_keys=True) if evidence else None),
             )
             self.ctx.audit(ACTOR, "lead_added", "lead", cur.lastrowid, {"source": source})
         return cur.lastrowid
@@ -91,25 +124,60 @@ class LeadCollectionAgent:
                 ) is not None
         return added
 
-    def collect_website(self, domain, segment="default", company=""):
-        """Find addresses a company publishes on its own site, on its own domain."""
+    def collect_website(self, domain, segment="default", company="", timezone=""):
+        """Find addresses a company publishes on its own site, on its own domain.
+
+        Each lead keeps the page it was found on, the page's hash and the time, which is the
+        record CASL asks for when relying on a conspicuously published business address.
+        A site that says it does not want unsolicited commercial messages is skipped entirely.
+        """
         if self.fetcher is None:
             raise ValueError("a fetcher is required")
-        domain = domain.strip().lower()
-        added, found = 0, set()
+        domain = normalise_domain(domain)
+        pages = []
         for path in CONTACT_PAGES:
             url = f"https://{domain}{path}"
             html = self.fetcher.get(url)
-            if not html:
-                continue
+            if html:
+                pages.append((url, html, html_to_text(html)))
+        refusal = next((url for url, _, text in pages if NO_SOLICITATION.search(text)), None)
+        if refusal:
+            self.ctx.audit(ACTOR, "site_skipped", "domain", domain, {"reason": "no-solicitation notice", "url": refusal})
+            return 0
+        added, found = 0, set()
+        for url, html, text in pages:
             if not company:
                 title = _TITLE.search(html)
                 if title:
                     company = re.split(r"\s[|\-–—]\s", unescape(title.group(1)).strip())[0].strip()
-            for email in _FIND_EMAIL.findall(html_to_text(html) + " " + unescape(html)):
+            for email in _FIND_EMAIL.findall(text + " " + unescape(html)):
                 email = email.lower()
                 if (email.endswith("@" + domain) or email.endswith("." + domain)) and email not in found:
                     found.add(email)
-                    added += self.add_lead(email, url, company=company, segment=segment) is not None
+                    first, last = name_from_address(email)
+                    evidence = {"url": url, "page_sha256": sha256(html), "fetched_at": self.ctx.now_iso(),
+                                "basis": "conspicuously published business address"}
+                    added += self.add_lead(email, url, first_name=first, last_name=last, company=company,
+                                           segment=segment, timezone=timezone, evidence=evidence) is not None
         self.ctx.audit(ACTOR, "website_scanned", "domain", domain, {"found": len(found), "added": added})
         return added
+
+    def collect_sites(self, path):
+        """A CSV of company websites: website (or domain), company, segment, timezone.
+
+        The team chooses the companies; this reads each one's own site for published addresses.
+        """
+        summary = {"sites": 0, "added": 0, "skipped": 0}
+        seen = set()
+        with open(path, newline="", encoding="utf-8-sig") as handle:
+            for row in csv.DictReader(handle):
+                domain = normalise_domain(row.get("website") or row.get("domain"))
+                if not domain or domain in seen:
+                    continue
+                seen.add(domain)
+                summary["sites"] += 1
+                added = self.collect_website(domain, row.get("segment") or "default", row.get("company") or "",
+                                             row.get("timezone") or "")
+                summary["added"] += added
+                summary["skipped"] += added == 0
+        return summary

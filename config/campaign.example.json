@@ -3,6 +3,7 @@
     {"address": "REPLACE@REPLACE.example", "from_name": "REPLACE sender name", "signature": "REPLACE sender name\n42works"}
   ],
   "meeting_link": "",
+  "open_tracking_base_url": "",
   "test_recipient": "",
   "physical_address": "REPLACE with 42works postal address",
   "unsubscribe_base_url": "https://REPLACE.example/u/",
@@ -36,8 +37,11 @@
   "send_weekdays": [0, 1, 2, 3, 4],
   "banned_phrases": [
     "guarantee", "risk[- ]free", "\\bfree\\b", "discount", "\\b\\d+\\s?% off\\b", "act now", "limited time",
-    "best in the (world|industry)", "\\bno\\.? ?1\\b", "#1"
+    "best in the (world|industry)", "\\bno\\.? ?1\\b", "#1",
+    "\\bpric(e|es|ed|ing)\\b", "\\b(quote|fees?)\\b", "[$\u20ac\u00a3]\\s?\\d", "\\b\\d[\\d,.]*\\s?(usd|cad|eur|dollars?)\\b",
+    "\\bcheap(er|est)?\\b", "\\bpromo(tion)?\\b", "special offer", "money[- ]back", "\\bpromise"
   ],
+  "banned_content_source": "42works reply to the 22 Nov 2026 follow-up: no guarantees, pricing, discounts, made-up clients or results, or claims off the approved list. Made-up clients, results and off-list claims are blocked by the citation check.",
   "allowed_link_domains": [],
   "writer_guidance": [],
   "min_overlap": 1.0,

@@ -16,15 +16,15 @@ from .db import DB
 from .email_verification import ZeroBounceVerifier
 from .evaluation import export_sheets, score
 from .inbox_reader import ImapReplyReader
-from .llm import OfflineLLM, OpenAILLM
-from .mailer import DryRunMailer, ResendMailer
+from .llm import LLMError, OfflineLLM, OpenAILLM
+from .mailer import DryRunMailer, MailerError, ResendMailer, SmtpMailer
 from .notify import SlackNotifier
 from .orchestrator import Orchestrator
 from .review import ReviewError, ReviewService
 from .web import HttpFetcher
 
 
-NEEDS_MODEL = {"research", "draft", "followups", "reply", "cycle", "poll-inbox"}
+NEEDS_MODEL = {"research", "draft", "followups", "reply", "cycle", "poll-inbox", "llm-check"}
 
 
 def _parser():
@@ -41,6 +41,8 @@ def _parser():
     s = sub.add_parser("collect-site")
     s.add_argument("domain")
     s.add_argument("--segment", default="default")
+    s = sub.add_parser("collect-sites", help="CSV of company websites: website, company, segment, timezone")
+    s.add_argument("path")
     sub.add_parser("research")
     sub.add_parser("draft")
     sub.add_parser("followups")
@@ -112,6 +114,7 @@ def _parser():
     s.add_argument("state", choices=["on", "off"])
     s.add_argument("--approved-by", required=True)
     sub.add_parser("verify-audit")
+    sub.add_parser("llm-check", help="one test call to the configured model (OpenAI, NVIDIA NIM, ...)")
     return p
 
 
@@ -123,6 +126,29 @@ def _llm(args):
     if args.command in NEEDS_MODEL:
         raise SettingsError("OPENAI_API_KEY is not set (use --offline only for tests and demos)")
     return None
+
+
+TRIAL_LLM_HOSTS = ("integrate.api.nvidia.com",)
+
+
+def check_live_model():
+    """The free NVIDIA API trial forbids production use (s.1.2) and personal data (s.2.6a), and may use
+    content to improve NVIDIA models (s.3.3). Real sends include prospects' names, so they need a
+    production agreement: set LLM_PRODUCTION_TERMS=confirmed only once 42works has one in writing."""
+    base = os.environ.get("OPENAI_BASE_URL", "")
+    if any(host in base for host in TRIAL_LLM_HOSTS) and os.environ.get("LLM_PRODUCTION_TERMS") != "confirmed":
+        raise SettingsError("the NVIDIA API trial does not allow production use or personal data; "
+                            "set LLM_PRODUCTION_TERMS=confirmed only with a production agreement")
+
+
+def live_mailer():
+    """42works sends from its own IONOS mailboxes (SMTP); OUTREACH_MAILER=resend switches to Resend."""
+    choice = os.environ.get("OUTREACH_MAILER", "smtp").lower()
+    if choice == "resend":
+        return ResendMailer()
+    if choice == "smtp":
+        return SmtpMailer()
+    raise SettingsError("OUTREACH_MAILER must be smtp or resend")
 
 
 def _print(obj):
@@ -153,6 +179,8 @@ def main(argv=None):
         elif c == "collect-site":
             agent = LeadCollectionAgent(ctx, HttpFetcher(), verifier=verifier)
             print(agent.collect_website(args.domain, args.segment), "leads added")
+        elif c == "collect-sites":
+            _print(LeadCollectionAgent(ctx, HttpFetcher(), verifier=verifier).collect_sites(args.path))
         elif c == "research":
             print(Orchestrator(ctx, HttpFetcher(), DryRunMailer()).research_new(), "leads researched")
         elif c == "draft":
@@ -174,13 +202,15 @@ def main(argv=None):
         elif c == "send":
             if args.live:
                 validate_live(ctx.settings)
-                _print(SendingAgent(ctx, ResendMailer()).send_due())
+                check_live_model()
+                _print(SendingAgent(ctx, live_mailer()).send_due())
             else:
                 _print(SendingAgent(ctx, DryRunMailer()).preview())
         elif c == "cycle":
             if args.live:
                 validate_live(ctx.settings)
-            mailer = ResendMailer() if args.live else DryRunMailer()
+                check_live_model()
+            mailer = live_mailer() if args.live else DryRunMailer()
             _print(Orchestrator(ctx, HttpFetcher(), mailer).run_cycle(send=args.live))
         elif c == "event":
             print(SendingAgent(ctx, DryRunMailer()).ingest_event(args.provider_id, args.event))
@@ -222,11 +252,17 @@ def main(argv=None):
             settings["paused"] = args.state == "on"
             ctx.save_settings(settings, args.approved_by, f"paused={args.state}")
             print("paused" if settings["paused"] else "running")
+        elif c == "llm-check":
+            from .agents.reply_handler import CLASSIFY_SYSTEM
+            sample = "Thanks for reaching out. Yes, happy to chat next week."
+            result = llm.complete_json("classify_reply", CLASSIFY_SYSTEM, {"reply": sample})
+            _print({"base_url": getattr(llm, "base_url", None), "model": getattr(llm, "model", None),
+                    "sample_reply": sample, "answer": result, "json_ok": isinstance(result, dict)})
         elif c == "verify-audit":
             bad = ctx.verify_audit_chain()
             print("audit chain intact" if bad is None else f"TAMPERED at row {bad}")
             return 0 if bad is None else 1
-    except (SettingsError, ReviewError, ValueError, OSError, imaplib.IMAP4.error) as exc:
+    except (SettingsError, ReviewError, MailerError, LLMError, ValueError, OSError, imaplib.IMAP4.error) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     finally:

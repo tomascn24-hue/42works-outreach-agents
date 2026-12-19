@@ -69,11 +69,14 @@ class SendingAgent:
                     "SELECT message_id_header FROM messages WHERE lead_id=? AND touch=0 AND status='sent'",
                     (lead["id"],))
             test_recipient = settings.get("test_recipient") or None
+            # Our own open tracking (the mailboxes send directly, so no provider reports opens).
+            tracking_base = settings.get("open_tracking_base_url") or ""
+            open_token = message["open_token"] or (uuid.uuid4().hex if tracking_base else None)
             # Reserved before the provider call so a crash can never cause a double send.
             ctx.db.execute(
                 "UPDATE messages SET status='sending', sent_at=?, provider=?, message_id_header=?, in_reply_to=?,"
-                " test_recipient=? WHERE id=?",
-                (ctx.now_iso(), self.mailer.name, message_id_header, thread, test_recipient, message_id))
+                " test_recipient=?, open_token=? WHERE id=?",
+                (ctx.now_iso(), self.mailer.name, message_id_header, thread, test_recipient, open_token, message_id))
             ctx.audit(ACTOR, "send_authorised", "message", message_id,
                       {"approved_by": message["reviewer"], "inbox": inbox["address"]})
 
@@ -83,11 +86,13 @@ class SendingAgent:
         to, subject = lead["email"], message["subject"]
         if test_recipient:
             to, subject = test_recipient, f"[TEST for {lead['email']}] {subject}"
+        # Passed only when tracking is on, so mailers written before tracking keep working.
+        extra = {"tracking_url": tracking_base + open_token} if tracking_base and open_token else {}
         try:
             provider_id = self.mailer.send(
                 to, f"{inbox['from_name']} <{inbox['address']}>", subject, message["body"],
                 settings["unsubscribe_base_url"] + lead["unsubscribe_token"],
-                headers, f"outreach-message-{message_id}")
+                headers, f"outreach-message-{message_id}", **extra)
         except MailerError as exc:
             with ctx.db.tx():
                 ctx.db.execute("UPDATE messages SET status='failed' WHERE id=?", (message_id,))
@@ -102,6 +107,11 @@ class SendingAgent:
         ctx = self.ctx
         with ctx.db.tx():
             ctx.db.execute("UPDATE messages SET status='sent', provider_id=? WHERE id=?", (provider_id, message["id"]))
+            if getattr(self.mailer, "marks_delivered", False) or message["provider"] == "smtp":
+                # SMTP has no delivery webhook: accepted by the server counts as delivered
+                # until a bounce report says otherwise.
+                ctx.db.execute("UPDATE messages SET delivered_at=COALESCE(delivered_at, ?) WHERE id=?",
+                               (ctx.now_iso(), message["id"]))
             ctx.db.execute("UPDATE leads SET status='in_sequence' WHERE id=? AND status='drafted'",
                            (message["lead_id"],))
             ctx.audit(actor, "email_sent", "message", message["id"],
@@ -134,6 +144,16 @@ class SendingAgent:
             with ctx.db.tx():
                 ctx.db.execute("UPDATE messages SET status='approved', sent_at=NULL WHERE id=?", (message_id,))
                 ctx.audit(reviewer, "stuck_released", "message", message_id, {})
+
+    def record_open(self, open_token):
+        """GET of our tracking pixel. Unknown tokens are ignored without saying so."""
+        if not open_token:
+            return False
+        message = self.ctx.db.one("SELECT provider_id FROM messages WHERE open_token=? AND status='sent'",
+                                  (open_token,))
+        if message is None or not message["provider_id"]:
+            return False
+        return self.ingest_event(message["provider_id"], "opened")
 
     def ingest_event(self, provider_id, event):
         """Provider webhook events: delivered, opened, bounced, complained."""

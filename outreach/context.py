@@ -78,6 +78,11 @@ def validate_live(s):
         raise SettingsError("no client-approved claims configured")
     if not s["unsubscribe_base_url"].startswith("https://"):
         raise SettingsError("unsubscribe_base_url must be https")
+    tracking = s.get("open_tracking_base_url") or ""
+    if tracking and not tracking.startswith("https://"):
+        raise SettingsError("open_tracking_base_url must be https")
+    if not s.get("meeting_link"):
+        raise SettingsError("meeting_link is empty (42works will send a Google Calendar booking link)")
 
 
 def iso(dt):

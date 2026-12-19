@@ -6,14 +6,51 @@ stored, so a crash never loses a reply. A reply already stored (same Message-ID)
 import email
 import imaplib
 import os
+import re
 from email import policy
 from email.utils import getaddresses, parseaddr
 
 from .agents.reply_handler import ReplyAgent
+from .agents.sending import SendingAgent
+from .mailer import DryRunMailer
 from .web import html_to_text
 
 ACTOR = "inbox_reader"
 _SYSTEM_SENDERS = ("mailer-daemon@", "postmaster@")
+_MESSAGE_ID = re.compile(r"^Message-ID:\s*(<[^>\s]+>)", re.I | re.M)
+_PERMANENT = re.compile(r"^(Action:\s*failed|Status:\s*5\.\d+\.\d+)", re.I | re.M)
+
+
+def bounced_message_id(message):
+    """For a permanent delivery failure report, the Message-ID of our original email.
+
+    With SMTP sending there is no provider webhook: the receiving server mails a report
+    (RFC 3464) back to the mailbox. Temporary failures (4.x.x, "delayed") return None.
+    """
+    texts = []
+    for part in message.walk():
+        kind = part.get_content_type()
+        if kind in ("message/delivery-status", "text/rfc822-headers", "message/rfc822-headers"):
+            payload = part.get_payload(decode=True)
+            if payload is None:
+                payload = "\n".join(str(p) for p in (part.get_payload() or []))
+            else:
+                payload = payload.decode("utf-8", errors="replace")
+            texts.append(payload)
+        elif kind == "message/rfc822":
+            for inner in part.get_payload() or []:
+                if inner.get("Message-ID"):
+                    texts.append(f"Message-ID: {inner['Message-ID']}")
+        elif kind == "text/plain":
+            try:
+                texts.append(part.get_content())
+            except (LookupError, ValueError):
+                pass
+    blob = "\n".join(texts)
+    if not _PERMANENT.search(blob):
+        return None
+    ids = _MESSAGE_ID.findall(blob)
+    return ids[-1] if ids else None
 
 
 def _text(message):
@@ -57,7 +94,8 @@ class ImapReplyReader:
             conn.select(self.folder)
             _, data = conn.search(None, "UNSEEN")
             for number in (data[0].split() if data and data[0] else [])[:limit]:
-                summary[self._one(conn, number, own)] += 1
+                result = self._one(conn, number, own)
+                summary[result] = summary.get(result, 0) + 1
         finally:
             try:
                 conn.logout()
@@ -84,8 +122,15 @@ class ImapReplyReader:
         recipients = {a.lower() for _, a in getaddresses(message.get_all("To", []) + message.get_all("Cc", []))}
         is_system = sender.startswith(_SYSTEM_SENDERS) or message.get_content_type() == "multipart/report"
         duplicate = source_id and ctx.db.one("SELECT 1 FROM replies WHERE source_message_id=?", (source_id,))
+        if is_system and not duplicate:
+            original = bounced_message_id(message)
+            if original and ctx.db.one("SELECT 1 FROM messages WHERE provider_id=?", (original,)):
+                SendingAgent(ctx, DryRunMailer()).ingest_event(original, "bounced")
+                ctx.audit(ACTOR, "bounce_read", "imap", source_id or str(number), {"original": original})
+                conn.store(number, "+FLAGS", "\\Seen")
+                return "bounced"
         if is_system or sender in own or not sender or duplicate:
-            # Bounces arrive as provider events; copies of our own mail are not replies.
+            # Temporary failures and unmatched reports are not replies; nor are copies of our own mail.
             reason = "duplicate" if duplicate else "system or own message"
             ctx.audit(ACTOR, "inbound_skipped", "imap", source_id or str(number),
                       {"reason": reason, "to_us": bool(recipients & own)})

@@ -61,7 +61,7 @@ Supporting modules:
 | `email_verification.py` | Mailbox check (ZeroBounce) |
 | `evaluation.py` | Human rating of real drafts |
 | `inbox_reader.py` | Reads replies from each sending mailbox over IMAP |
-| `integration.py` | Checks and translates requests for the web endpoints (unsubscribe, Resend, Calendly) |
+| `integration.py` | Checks and translates requests for the web endpoints (unsubscribe, open pixel, Resend, Calendly) |
 
 ## How the four design requirements are met
 
@@ -107,21 +107,23 @@ Every action is written to `audit_log`. Database triggers prevent updates and de
 
 ## Running a real campaign
 
-1. Copy `config/campaign.example.json` to `config/campaign.json` and replace every `REPLACE` value. Claims must come from 42works. Live sending refuses to start while any placeholder remains. Add one entry per sending inbox to `inboxes`, and set `meeting_link` to the 42works booking page if there is one.
+1. Copy `config/campaign.example.json` to `config/campaign.json` and replace every `REPLACE` value. Claims must come from 42works. Live sending refuses to start while any placeholder remains. Add one entry per sending inbox to `inboxes`, set `meeting_link` to the 42works Google Calendar booking link (live sending refuses to start without it), and set `open_tracking_base_url` to the HTTPS address of the open pixel that T9/T12 host.
 2. Set the environment variables below.
 3. Run the steps below. `send` without `--live` only shows what would happen and changes nothing. Add `--live` when you are ready to send real email.
 
 | Variable | Needed for |
 |---|---|
-| `OPENAI_API_KEY` (optional `OPENAI_MODEL`, default `gpt-4o-mini`) | Research, drafting and reply classification |
-| `RESEND_API_KEY` | `send --live` and `cycle --live` |
+| `OPENAI_API_KEY` (optional `OPENAI_MODEL`, default `gpt-4o-mini`; `OPENAI_BASE_URL` for another OpenAI-compatible service) | Research, drafting and reply classification. 42works chose NVIDIA NIM: set `OPENAI_BASE_URL=https://integrate.api.nvidia.com/v1`, the NIM key and a model that supports JSON output and does not keep or train on the data sent. `python -m outreach llm-check` makes one test call and shows the answer. **The free NVIDIA API trial is for testing only:** its terms forbid production use (s.1.2) and personal data (s.2.6a), and allow NVIDIA to use content to improve its models (s.3.3). `--live` therefore refuses an NVIDIA trial endpoint unless `LLM_PRODUCTION_TERMS=confirmed`, to be set only once 42works has a production agreement in writing |
+| `SMTP_PASSWORDS` (JSON `{"address": "password"}`) or `SMTP_PASSWORD`; optional `SMTP_HOST` (default `smtp.ionos.com`) and `SMTP_PORT` (default 465) | `send --live` and `cycle --live`. 42works sends from its own IONOS mailboxes |
+| `OUTREACH_MAILER=resend` and `RESEND_API_KEY` | Only to send through Resend instead of SMTP |
 | `ZEROBOUNCE_API_KEY` | Optional: mailbox verification when collecting leads |
 | `SLACK_WEBHOOK_URL` | Optional: alerts and review digests |
 | `IMAP_PASSWORD` | `poll-inbox`: the sending mailbox's password or app password |
 
 ```bash
 python -m outreach init --config config/campaign.json --approved-by "Name"
-python -m outreach collect-csv leads.csv
+python -m outreach collect-csv leads.csv           # or, as 42works asked:
+python -m outreach collect-sites company_sites.csv  # addresses published on each company's own site
 python -m outreach research
 python -m outreach draft
 python -m outreach review-list
@@ -133,7 +135,9 @@ python -m outreach booking --ref <utm_content value>
 python -m outreach report --out reports
 ```
 
-`poll-inbox` reads new replies from one sending mailbox: run it for each inbox, every few minutes. It matches each reply to its lead through the thread headers, ignores bounce notices and copies of our own mail, treats messages marked `Auto-Submitted` as automatic replies, never handles the same message twice, and marks a message as read only once it is stored. `reply` does the same for one reply typed by hand.
+`poll-inbox` reads new replies from one sending mailbox: run it for each inbox, every few minutes. It matches each reply to its lead through the thread headers, records permanent bounce reports as bounces (and suppresses the address), ignores temporary failures and copies of our own mail, treats messages marked `Auto-Submitted` as automatic replies, never handles the same message twice, and marks a message as read only once it is stored. `reply` does the same for one reply typed by hand.
+
+`company_sites.csv` columns: `website,company,segment,timezone` (see `config/company_sites.example.csv`). The team chooses the companies. For each one, `collect-sites` reads the home, contact, about and team pages (respecting robots.txt) and keeps only addresses on the company's own domain. Each lead records the page it was found on, the page's hash and the time: the record CASL asks for when relying on a conspicuously published business address. A site that says it does not want unsolicited commercial messages is skipped entirely. Names come from `first.last@` addresses; role mailboxes such as `info@` are greeted with "Hi there". The message must still be relevant to the person's role, so choose companies that fit the 42works offer.
 
 `leads.csv` columns: `email,first_name,last_name,title,company,segment,timezone`. Only `email` is required. `timezone` is an IANA name such as `America/Vancouver`; without one, `default_timezone` applies.
 
@@ -141,7 +145,7 @@ python -m outreach report --out reports
 
 ## Test mode: real emails to the team only
 
-Set `test_recipient` in the campaign file to a team address. Every email, including follow-ups, is then really sent through Resend, but to that address, with the subject starting `[TEST for <prospect>]`. Everything else works as in a real campaign: reading replies (answer from the team inbox), alerts and reports. Reports are marked as test sends.
+Set `test_recipient` in the campaign file to a team address. Every email, including follow-ups, is then really sent from the IONOS mailbox, but to that address, with the subject starting `[TEST for <prospect>]`. Everything else works as in a real campaign: reading replies (answer from the team inbox), alerts and reports. Reports are marked as test sends.
 
 Use a separate database for test mode (`--db test.sqlite3`). The leads in it have "received" emails, so the send gate refuses to send for real from a database that was used for test sends.
 
@@ -163,7 +167,9 @@ python -m outreach eval-score --dir evaluation
 | Full campaign flow | Simulated with 2 inboxes and 2 time zones: 500 emails, 0 breaches, never above 30 per inbox per day, every follow-up in the same thread |
 | Fetching a real website | Checked on one public page |
 | OpenAI client | Tested against a local stand-in server only. **Never run against the real API, so real email quality is unknown** |
-| Resend client | Tested against a local stand-in server only. **Never run against the real service.** Still to confirm with a real account: that it keeps the Message-ID we set (threading and reply matching depend on it) and that it honours the `Idempotency-Key` header |
+| IONOS SMTP sending | Tested with a stand-in SMTP server only. Still to confirm with a real mailbox: the login, that IONOS keeps the Message-ID we set (threading and bounce matching depend on it), and the exact format of IONOS bounce reports |
+| Open pixel | Tested in code. Opens are an estimate: some mail clients block images and others load them automatically |
+| Resend client (only if `OUTREACH_MAILER=resend`) | Tested against a local stand-in server only. **Never run against the real service.** Still to confirm with a real account: that it keeps the Message-ID we set (threading and reply matching depend on it) and that it honours the `Idempotency-Key` header |
 | ZeroBounce and Slack clients | Tested against local stand-ins only |
 | IMAP reader | Tested with a simulated mailbox only. **Never run against a real mailbox** |
 | Success criteria (3% open rate, 0.01% response rate) | **Not yet shown.** The demo rates are simulated; only a real pilot can show them |

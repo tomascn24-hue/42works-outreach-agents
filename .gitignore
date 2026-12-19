@@ -10,3 +10,4 @@ config/campaign.json
 leads*.csv
 reports/
 evaluation/
+config/company_sites.csv

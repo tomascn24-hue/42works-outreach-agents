@@ -44,15 +44,15 @@ Every send is deferred until `set-paused off`. Drafting and reply handling conti
 
 The process stopped while the email was being handed to the provider, so it may or may not have gone.
 
-1. Look it up in the Resend dashboard (Emails), by recipient and time.
-2. If it was sent: `stuck-resolve <id> sent --reviewer "Name" --provider-id <Resend id>`.
-3. If it was not sent: `stuck-resolve <id> not_sent --reviewer "Name"`. It is sent on the next cycle with the same Message-ID and idempotency key.
+1. Look for it in the sending mailbox's Sent folder (IONOS webmail), by recipient and time.
+2. If it was sent: `stuck-resolve <id> sent --reviewer "Name" --provider-id "<Message-ID>"`, with the Message-ID that `stuck-list` shows.
+3. If it was not sent: `stuck-resolve <id> not_sent --reviewer "Name"`. It is sent on the next cycle with the same Message-ID. SMTP has no idempotency key, so check the Sent folder carefully before choosing `not_sent`.
 
 ### Bounces rise above about 2% of deliveries
 
 Pause, and check the latest lead source: bounces usually come from one list. Turn on mailbox verification (`ZEROBOUNCE_API_KEY`) before collecting more leads. Bounced addresses are already suppressed.
 
-### Opens fall suddenly, or Resend or Google Postmaster warns about reputation
+### Opens fall suddenly, or IONOS or Google Postmaster warns about reputation
 
 The domain may be landing in spam. Pause, check SPF, DKIM and DMARC, lower `daily_cap_per_inbox` with a new settings version, and restart the warm-up.
 

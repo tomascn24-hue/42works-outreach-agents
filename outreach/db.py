@@ -118,6 +118,8 @@ MIGRATIONS = (
     ("messages", "in_reply_to", "TEXT"),
     ("messages", "test_recipient", "TEXT"),
     ("replies", "source_message_id", "TEXT"),
+    ("messages", "open_token", "TEXT"),
+    ("leads", "source_evidence", "TEXT"),
 )
 
 
@@ -135,6 +137,7 @@ class DB:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_messages_mid ON messages(message_id_header)")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_leads_booking ON leads(booking_ref)")
+        self.conn.execute("CREATE INDEX IF NOT EXISTS idx_messages_open ON messages(open_token)")
         self._depth = 0
 
     @contextmanager

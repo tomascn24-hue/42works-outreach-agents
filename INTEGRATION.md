@@ -96,7 +96,8 @@ The parsing, signature checks and calls are already written in `outreach/integra
 |---|---|---|
 | `GET /u/<token>` | None | Show a page "Unsubscribe from 42works emails?" with a button that POSTs to the same URL. Do not unsubscribe on GET: link scanners open links automatically |
 | `POST /u/<token>` | `integration.unsubscribe(ctx, token)` | Then show "You have been unsubscribed". Mail clients' one-click button also POSTs here. **Legally required and the most urgent piece.** No login, and it must keep working for at least 60 days after the last email |
-| `POST /webhooks/resend` | `integration.resend_webhook(ctx, RESEND_WEBHOOK_SECRET, headers, body)` | In Resend, subscribe to delivered, opened, bounced and complained. The secret starts with `whsec_` |
+| `GET /o/<token>` | `integration.open_pixel(ctx, token)` returns `(status, content_type, body)` | The open-tracking pixel. 42works sends from IONOS, which reports no opens, so the pixel is ours. Return the 1x1 GIF it gives with `Cache-Control: no-store`. The path must match `open_tracking_base_url` (for example `https://outreach.example.com/o/`) |
+| `POST /webhooks/resend` | `integration.resend_webhook(ctx, RESEND_WEBHOOK_SECRET, headers, body)` | Only if the team switches to Resend (`OUTREACH_MAILER=resend`). In Resend, subscribe to delivered, opened, bounced and complained. The secret starts with `whsec_` |
 | `POST /webhooks/calendly` | `integration.calendly_webhook(ctx, CALENDLY_SIGNING_KEY, headers, body)` | Subscribe to `invitee.created` |
 
 The path in `unsubscribe_base_url` (campaign settings) must match the deployed URL, for example `https://outreach.example.com/u/`. The token is everything after it.
@@ -110,6 +111,22 @@ from outreach.context import Context
 from outreach.db import DB
 
 class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if not self.path.startswith("/o/"):
+            self.send_response(404)
+            self.end_headers()
+            return
+        ctx = Context(DB("campaign.sqlite3"))
+        try:
+            status, content_type, body = integration.open_pixel(ctx, self.path[3:])
+        finally:
+            ctx.db.close()
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         headers = dict(self.headers)
@@ -131,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
 
 The Resend (Svix) and Calendly signature formats were written from their documentation and tested with signatures we generated. Check the first real webhook from each one. If it returns 401, compare the headers with the provider's current docs and tell the agents team.
 
-Replies need no endpoint: the scheduler reads them from each mailbox over IMAP (below).
+Replies and bounces need no endpoint: the scheduler reads both from each mailbox over IMAP (below). A permanent bounce report (status 5.x.x) suppresses the address; a temporary one (4.x.x) is ignored.
 
 ## T12: scheduler
 
@@ -151,8 +168,9 @@ Replies need no endpoint: the scheduler reads them from each mailbox over IMAP (
 
 | Variable | Used by |
 |---|---|
-| `OPENAI_API_KEY`, optionally `OPENAI_MODEL` | `cycle` and `poll-inbox` |
-| `RESEND_API_KEY` | `cycle --live` |
+| `OPENAI_API_KEY`, optionally `OPENAI_MODEL` and `OPENAI_BASE_URL` (NVIDIA NIM: `https://integrate.api.nvidia.com/v1`) | `cycle` and `poll-inbox` |
+| `SMTP_PASSWORDS` (JSON, one password per sending mailbox) or `SMTP_PASSWORD`; optional `SMTP_HOST`, `SMTP_PORT` | `cycle --live` (IONOS SMTP) |
+| `OUTREACH_MAILER=resend`, `RESEND_API_KEY` | Only if sending through Resend instead |
 | `IMAP_PASSWORD` | `poll-inbox` (one per mailbox if they differ: set it for each scheduled command) |
 | `SLACK_WEBHOOK_URL` | Optional alerts |
 | `ZEROBOUNCE_API_KEY` | Optional mailbox verification when collecting leads |
@@ -170,12 +188,13 @@ SQLite on a persistent disk is enough for the pilot.
 
 ### DNS for the sending domain
 
-Once 42works gives access, add the SPF and DKIM records that Resend shows for the domain, plus a DMARC record. Start with `p=none` and a reporting address. Then follow the warm-up in the settings (`warmup`), which the code already enforces.
+Once 42works buys the domain and gives access, set up the IONOS mailboxes on it and add the SPF and DKIM records that IONOS shows for the domain, plus a DMARC record. Start with `p=none` and a reporting address. Then follow the warm-up in the settings (`warmup`), which the code already enforces.
 
 ## Checklist before the first real email
 
 - [ ] The unsubscribe page works from a phone, with no login.
-- [ ] A test email's open shows up in the report (Resend webhook working).
+- [ ] A test email's open shows up in the report (open pixel endpoint working; open the email with images shown).
+- [ ] A test email to a non-existent address is marked bounced after the next `poll-inbox`.
 - [ ] A reply sent from the team inbox appears in `replies-list` after the next `poll-inbox`.
 - [ ] A test booking through the link in the email marks the lead as `goal_met`.
 - [ ] Test mode (`test_recipient`) was used for the quality test, in a separate database.

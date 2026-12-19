@@ -58,6 +58,12 @@ class OpenAILLM:
             except urllib.error.HTTPError as exc:
                 last = exc
                 if exc.code != 429 and exc.code < 500:
+                    # The provider's explanation (wrong model name, unsupported option) is in the body.
+                    try:
+                        detail = exc.read(500).decode("utf-8", errors="replace")
+                    except OSError:
+                        detail = ""
+                    last = f"{exc} {detail}".strip()
                     break
             except (OSError, http.client.HTTPException, json.JSONDecodeError) as exc:
                 last = exc

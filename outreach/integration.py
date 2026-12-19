@@ -99,3 +99,18 @@ def unsubscribe(ctx, token):
     """
     ReplyAgent(ctx).unsubscribe(token)
     return 200
+
+
+# A 1x1 transparent GIF, returned for every request so the pixel never reveals a valid token.
+TRACKING_PIXEL = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+
+
+def open_pixel(ctx, token):
+    """GET <open_tracking_base_url><token>. Returns (status, content type, body) for the endpoint.
+
+    The mailboxes send directly (IONOS), so no provider reports opens: the pixel is our own.
+    Mail clients that pre-load images count as opens and clients that block images do not,
+    so open rates are an estimate; replies and meetings are the firmer signal.
+    """
+    SendingAgent(ctx, DryRunMailer()).record_open(token)
+    return 200, "image/gif", TRACKING_PIXEL

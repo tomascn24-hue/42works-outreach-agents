@@ -1,0 +1,61 @@
+"""Building the lead list from companies' own websites (42works asked us to), with the CASL record."""
+import json
+from pathlib import Path
+
+from test_agents import Base
+
+from outreach.agents.lead_collection import LeadCollectionAgent, name_from_address, normalise_domain
+from outreach.web import FakeFetcher
+
+CONTACT = ("<html><title>Acme Logistics | Home</title><body><p>Contact jane.doe@acme.example.test or "
+           "info@acme.example.test. Partners: someone@other.example.test</p></body></html>")
+
+
+class SiteTests(Base):
+    def site_collector(self, pages):
+        return LeadCollectionAgent(self.ctx, FakeFetcher(pages), domain_check=lambda d: True)
+
+    def test_published_addresses_are_added_with_name_and_evidence(self):
+        added = self.site_collector({"https://acme.example.test/contact": CONTACT}).collect_website(
+            "https://www.acme.example.test/", timezone="America/Toronto")
+        self.assertEqual(added, 2)
+        jane = self.ctx.db.one("SELECT * FROM leads WHERE email='jane.doe@acme.example.test'")
+        self.assertEqual((jane["first_name"], jane["last_name"], jane["company"]), ("Jane", "Doe", "Acme Logistics"))
+        self.assertEqual(jane["timezone"], "America/Toronto")
+        evidence = json.loads(jane["source_evidence"])
+        self.assertEqual(evidence["url"], "https://acme.example.test/contact")
+        self.assertEqual(len(evidence["page_sha256"]), 64)
+        self.assertTrue(evidence["fetched_at"])
+        info = self.ctx.db.one("SELECT * FROM leads WHERE email='info@acme.example.test'")
+        self.assertEqual(info["first_name"], "")
+        self.assertIsNone(self.ctx.db.one("SELECT 1 FROM leads WHERE email='someone@other.example.test'"))
+
+    def test_site_refusing_unsolicited_messages_is_skipped(self):
+        for notice in ("Please, no unsolicited emails.", "We do not accept unsolicited commercial e-mails.",
+                       "No soliciting.", "Aucune sollicitation commerciale, merci."):
+            self.ctx.db.execute("DELETE FROM leads")
+            page = CONTACT.replace("</p>", f" {notice}</p>")
+            pages = {"https://acme.example.test/contact": CONTACT, "https://acme.example.test/about": page}
+            self.assertEqual(self.site_collector(pages).collect_website("acme.example.test"), 0, notice)
+            self.assertIsNone(self.ctx.db.one("SELECT 1 FROM leads"), notice)
+        row = self.ctx.db.one("SELECT details FROM audit_log WHERE action='site_skipped' ORDER BY id DESC")
+        self.assertIn("no-solicitation", row["details"])
+
+    def test_csv_of_sites_runs_each_company_once(self):
+        path = Path(self.tmp.name) / "sites.csv"
+        path.write_text("website,company,segment,timezone\n"
+                        "https://acme.example.test,Acme,logistics,America/Toronto\n"
+                        "www.acme.example.test,Acme again,logistics,\n"
+                        "beta.example.test,,,\n", encoding="utf-8")
+        pages = {"https://acme.example.test/contact": CONTACT,
+                 "https://beta.example.test": "<html><body>Write to us</body></html>"}
+        summary = self.site_collector(pages).collect_sites(path)
+        self.assertEqual(summary, {"sites": 2, "added": 2, "skipped": 1})
+        self.assertEqual(self.ctx.db.scalar("SELECT segment FROM leads LIMIT 1"), "logistics")
+
+    def test_helpers(self):
+        self.assertEqual(normalise_domain("HTTPS://www.Acme.ca:443/contact"), "acme.ca")
+        self.assertEqual(name_from_address("marie-claire@x.ca"), ("Marie", "Claire"))
+        self.assertEqual(name_from_address("sales@x.ca"), ("", ""))
+        self.assertEqual(name_from_address("info.desk@x.ca"), ("", ""))
+        self.assertEqual(name_from_address("jd42@x.ca"), ("", ""))

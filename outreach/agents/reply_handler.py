@@ -36,8 +36,15 @@ _QUOTE_START = re.compile(
 
 CLASSIFY_SYSTEM = (
     "Classify a reply to a B2B outreach email. intent is one of: interested, meeting_booked, question, "
-    'negative, ambiguous. Reply as {"intent": "...", "confidence": 0.0-1.0}. When unsure use ambiguous.'
+    "negative, ambiguous. interested: the person is open to talking or wants to know more, including "
+    "'happy to chat next week'. meeting_booked: only when the reply confirms a meeting that is already "
+    "scheduled (a booked slot, an accepted invite). Willingness to meet is interested, not meeting_booked. "
+    'Reply as {"intent": "...", "confidence": 0.0-1.0}. When unsure use ambiguous.'
 )
+# Reports count meetings from this intent, so the model's meeting_booked must be backed by the text.
+_MEETING_CONFIRMED = re.compile(
+    r"\b(booked|scheduled|confirmed|accepted (the|your) (invite|invitation)|invite accepted|see you (on|at|then)|"
+    r"marcad[ao]|agendad[ao]|confirmad[ao]|r[ée]serv[ée]|planifi[ée]|confirm[ée])\b", re.I)
 
 
 def strip_quoted(body):
@@ -74,6 +81,8 @@ class ReplyAgent:
             return "opt_out_pending", "fail_safe"
         if intent in ("interested", "meeting_booked") and isinstance(confidence, (int, float)) \
                 and confidence >= MIN_CONFIDENCE:
+            if intent == "meeting_booked" and not _MEETING_CONFIRMED.search(body):
+                return "interested", "llm+rule"
             return intent, "llm"
         return "opt_out_pending", "llm"
 
