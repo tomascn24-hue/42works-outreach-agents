@@ -5,6 +5,7 @@ import re
 import secrets
 import socket
 from html import unescape
+from urllib.parse import unquote
 
 from ..context import sha256, valid_timezone
 from ..email_verification import VerificationError
@@ -17,6 +18,12 @@ _TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 NEVER_CONTACT = re.compile(
     r"^(no-?reply|do-?not-?reply|postmaster|abuse|mailer-daemon|privacy|legal|dpo|gdpr|security|billing|careers|jobs)[@+.]",
     re.I)
+# Mailboxes whose role has nothing to do with buying AI services. CASL implied consent for a
+# published address requires the message to be relevant to the recipient's business role.
+OFF_ROLE = re.compile(
+    r"^(recruit(ing|ment)?|hr|hiring|talent|newsletters?|news|unsubscribe|support|customer-?(support|service|care)|"
+    r"servicing|service|claims?|orders?|returns|sales|accounts-?(payable|receivable)|ap|ar|invoices?|"
+    r"webmaster|press|media)[@+.]", re.I)
 CONTACT_PAGES = ("", "/contact", "/contact-us", "/about", "/about-us", "/team")
 # CASL s.10(9)(b): an address published with a statement refusing unsolicited commercial
 # messages gives no implied consent. One such statement anywhere on the site skips the site.
@@ -84,6 +91,8 @@ class LeadCollectionAgent:
             reason = "invalid email syntax"
         elif NEVER_CONTACT.match(email):
             reason = "non-contactable mailbox"
+        elif OFF_ROLE.match(email):
+            reason = "mailbox role not relevant to the offer"
         elif self.ctx.is_suppressed(email):
             reason = "suppressed"
         elif self.ctx.db.one("SELECT 1 FROM leads WHERE email=?", (email,)):
@@ -150,8 +159,9 @@ class LeadCollectionAgent:
                 title = _TITLE.search(html)
                 if title:
                     company = re.split(r"\s[|\-–—]\s", unescape(title.group(1)).strip())[0].strip()
-            for email in _FIND_EMAIL.findall(text + " " + unescape(html)):
-                email = email.lower()
+            # mailto: links are often URL-encoded ("mailto:%20info@...").
+            for email in _FIND_EMAIL.findall(text + " " + unquote(unescape(html))):
+                email = email.lower().lstrip("%.-_+")
                 if (email.endswith("@" + domain) or email.endswith("." + domain)) and email not in found:
                     found.add(email)
                     first, last = name_from_address(email)

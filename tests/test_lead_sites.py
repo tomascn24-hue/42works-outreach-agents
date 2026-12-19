@@ -59,3 +59,15 @@ class SiteTests(Base):
         self.assertEqual(name_from_address("sales@x.ca"), ("", ""))
         self.assertEqual(name_from_address("info.desk@x.ca"), ("", ""))
         self.assertEqual(name_from_address("jd42@x.ca"), ("", ""))
+
+
+class SiteCleanupTests(Base):
+    def test_encoded_mailto_and_off_role_mailboxes(self):
+        html = ('<html><body><a href="mailto:%20info@acme.example.test">Email</a> '
+                'recruiting@acme.example.test newsletter@acme.example.test claims@acme.example.test '
+                'customersupport@acme.example.test sales@acme.example.test ceo@acme.example.test</body></html>')
+        collector = LeadCollectionAgent(self.ctx, FakeFetcher({"https://acme.example.test/contact": html}),
+                                        domain_check=lambda d: True)
+        self.assertEqual(collector.collect_website("acme.example.test"), 2)
+        emails = {r["email"] for r in self.ctx.db.all("SELECT email FROM leads")}
+        self.assertEqual(emails, {"info@acme.example.test", "ceo@acme.example.test"})

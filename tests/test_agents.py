@@ -609,7 +609,7 @@ class LeadAndResearchTests(Base):
         self.assertEqual(self.get_lead()["segment"], "tech")
 
     def test_website_collection_keeps_only_own_domain(self):
-        html = ("<title>Acme | Home</title><a href='mailto:sales@acme.example.test'>x</a>"
+        html = ("<title>Acme | Home</title><a href='mailto:info@acme.example.test'>x</a>"
                 "<p>ana@acme.example.test partner@other.example.test noreply@acme.example.test</p>")
         collector = LeadCollectionAgent(self.ctx, FakeFetcher({"https://acme.example.test/contact": html}),
                                         domain_check=lambda d: True)
