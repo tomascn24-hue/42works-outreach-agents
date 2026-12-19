@@ -1,10 +1,10 @@
 # QA test plan: AI agents
 
-For the QA tester (Abdou). It takes about an hour and needs no API keys and no internet beyond downloading the code. Run every test yourself, write down what you saw, and record it as described at the end. A task counts as tested only once you have actually run its checks.
+For the QA tester (Abdou). It takes about an hour and a half and needs no API keys and no internet beyond downloading the code. Run every test yourself, write down what you saw, and record it as described at the end. A task counts as tested only once you have actually run its checks.
 
 ## Setup
 
-1. Accept the GitHub invitation to `tomascn24-hue/42works-outreach-agents`, then download the code: **Code → Download ZIP** and unzip it, or run `git clone`.
+1. Accept the GitHub invitation to `tomascn24-hue/42works-outreach-agents`, then download the code: **Code → Download ZIP** and unzip it, or run `git clone`. Until it is merged into `main`, the latest work is on the branch **`ionos-nim-leads`**: choose it in the branch menu before downloading, or run `git checkout ionos-nim-leads`.
 2. Install Python 3.10 or later. On Windows, also run `pip install tzdata`.
 3. Open a terminal in the `42works-outreach-agents` folder. If `python` does not start on Windows, use the full path to `python.exe`.
 
@@ -14,7 +14,7 @@ For the QA tester (Abdou). It takes about an hour and needs no API keys and no i
 python -m unittest discover -s tests
 ```
 
-**Expected:** the last lines say `Ran 165 tests` and `OK`. Note the number of tests and the time. Anything else is a failure: copy the error text.
+**Expected:** the last lines say `Ran 190 tests` (or more) and `OK`. Note the number of tests and the time. Anything else is a failure: copy the error text.
 
 ## Test 2: simulated campaign
 
@@ -71,6 +71,63 @@ python -m outreach --db qa.sqlite3 verify-audit
 
 Open the repository's **Actions** tab on GitHub. **Expected:** the latest run of `tests` is green for Python 3.10 and 3.12.
 
+## Tests 6 to 9: changes of 19 December
+
+42works decided to send from its own IONOS mailboxes, measure opens ourselves, use NVIDIA NIM and build the lead list from company websites. These tests cover the tasks OUT-066 to OUT-074 in the tracker. None of them needs a key.
+
+### Test 6: the new automated tests
+
+```bash
+python -m unittest discover -s tests -p "test_smtp_tracking.py" -v
+python -m unittest discover -s tests -p "test_lead_sites.py" -v
+```
+
+**Expected:** every line ends in `ok`, and the totals say `OK`. Note the number of tests in each.
+
+| Test class in the output | What it checks | Tracker row |
+|---|---|---|
+| `SmtpMailerTests` | Emails go through the mailbox's own SMTP login, keep their Message-ID and carry the unsubscribe headers | OUT-066 |
+| `TrackingTests` (pixel tests) | Each email has its own invisible image; opening it records one open; unknown codes change nothing | OUT-067 |
+| `TrackingTests` (bounce tests) | A permanent bounce report blocks the address; a temporary one does not | OUT-068 |
+| `ContentRuleTests`, `LiveChecks` | Pricing, guarantees, discounts and promises are blocked; real sending needs a booking link | OUT-069 |
+| `SiteTests`, `SiteCleanupTests` | Addresses come only from the company's own site, with a record of the page; sites refusing solicitation are skipped; recruiting, newsletter, support and sales mailboxes are refused | OUT-070 |
+| `LlmCheckTests` | The model check command works and shows the provider's error text | OUT-072 |
+| `MeetingClaimTests` | "Happy to chat next week" is not counted as a booked meeting | OUT-073 |
+| `TrialModelTests` | Real sending refuses the free NVIDIA trial | OUT-074 |
+
+### Test 7: model check command
+
+```bash
+python -m outreach --db qa.sqlite3 --offline llm-check
+```
+
+**Expected:** a short JSON answer ending in `"json_ok": true`.
+
+### Test 8: banned content, by hand
+
+```bash
+python -c "from outreach.guardrails import check_content; import json; s=json.load(open('config/campaign.example.json')); lead={'first_name':'Ana','company':'Acme','unsubscribe_token':'t'}; s['physical_address']='x'; print(check_content('A question for Acme','Hi Ana,\n\nOur pricing is low and we guarantee results.\n-- \nx', lead, s))"
+```
+
+**Expected:** the list printed includes `banned content` lines for the guarantee and the pricing. Ignore `unsubscribe link missing`: this quick check uses no real lead. Change the sentence to something ordinary, such as "We build software for growing companies.", and check that no `banned content` line appears.
+
+### Test 9: lead collection from a website (optional, needs internet)
+
+Create a file `sites.csv` with two lines:
+
+```
+website,company,segment,timezone
+https://<a company site of your choice>,<its name>,test,America/Toronto
+```
+
+Then run:
+
+```bash
+python -m outreach --db qa.sqlite3 collect-sites sites.csv
+```
+
+**Expected:** a summary such as `{"sites": 1, "added": N, "skipped": 0 or 1}`. Every address added must end in the company's own domain. Many sites publish no address at all: `added: 0` is then correct. Delete `qa.sqlite3` afterwards, because it may hold real addresses.
+
 ## Recording the results
 
 1. **Issue tracker:** **Abdou (M08)** is the tester for all the tasks: D1.3 and D2.1 to D2.7. Run the tests that cover each row, then change **Test status** from `Pending` to `Pass` or `Fail`:
@@ -81,6 +138,7 @@ Open the repository's **Actions** tab on GitHub. **Expected:** the latest run of
    | 3 | D2.2 "Zero-hallucination gate" |
    | 4 | D2.5 "Reply classification" |
    | 5 | D2.7 "Repository" |
+   | 6 to 9 | OUT-066 to OUT-074 (see the table in Test 6) |
 
    Only set `Pass` for a row you have actually checked.
 2. **Notes column:** add the date of your test and any problem you found.
