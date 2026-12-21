@@ -50,8 +50,20 @@ class SiteTests(Base):
         pages = {"https://acme.example.test/contact": CONTACT,
                  "https://beta.example.test": "<html><body>Write to us</body></html>"}
         summary = self.site_collector(pages).collect_sites(path)
-        self.assertEqual(summary, {"sites": 2, "added": 2, "skipped": 1})
+        self.assertEqual(summary, {"sites": 2, "added": 2, "skipped": 1, "unreadable": 0})
         self.assertEqual(self.ctx.db.scalar("SELECT segment FROM leads LIMIT 1"), "logistics")
+
+    def test_excel_csv_with_semicolons_and_capital_headers_counts_sites(self):
+        # Found by Abdou in QA test 9: a file saved by Excel showed "sites": 0.
+        path = Path(self.tmp.name) / "sites.csv"
+        path.write_text("\ufeffWebsite; Company ;Segment;Timezone\n"
+                        "https://acme.example.test;Acme;logistics;America/Toronto\n"
+                        ";No site;;\n"
+                        ";;;\n", encoding="utf-8")
+        pages = {"https://acme.example.test/contact": CONTACT}
+        summary = self.site_collector(pages).collect_sites(path)
+        self.assertEqual(summary, {"sites": 1, "added": 2, "skipped": 0, "unreadable": 1})
+        self.assertEqual(self.ctx.db.scalar("SELECT company FROM leads LIMIT 1"), "Acme")
 
     def test_helpers(self):
         self.assertEqual(normalise_domain("HTTPS://www.Acme.ca:443/contact"), "acme.ca")

@@ -39,6 +39,21 @@ GENERIC_MAILBOX = re.compile(
 _PERSONAL = re.compile(r"^([a-z]{2,})[._-]([a-z]{2,})$")
 
 
+def read_rows(path):
+    """Rows of a CSV with lower-case, trimmed headers.
+
+    Accepts the ';' separator that Excel uses in Portuguese and French locales, and headers
+    such as 'Website' or ' company'.
+    """
+    with open(path, newline="", encoding="utf-8-sig") as handle:
+        sample = handle.read(4096)
+        handle.seek(0)
+        header = sample.splitlines()[0] if sample else ""
+        delimiter = ";" if header.count(";") > header.count(",") else ","
+        for row in csv.DictReader(handle, delimiter=delimiter):
+            yield {(k or "").strip().lower(): (v or "").strip() for k, v in row.items() if k is not None}
+
+
 def normalise_domain(value):
     """'https://www.Acme.ca/contact' -> 'acme.ca'."""
     value = (value or "").strip().lower()
@@ -124,13 +139,12 @@ class LeadCollectionAgent:
     def collect_csv(self, path):
         """Columns: email, first_name, last_name, title, company, segment, timezone (e.g. America/Vancouver)."""
         added = 0
-        with open(path, newline="", encoding="utf-8-sig") as handle:
-            for row in csv.DictReader(handle):
-                added += self.add_lead(
-                    row.get("email"), f"csv:{path}", row.get("first_name") or "", row.get("last_name") or "",
-                    row.get("title") or "", row.get("company") or "", row.get("segment") or "default",
-                    row.get("timezone") or "",
-                ) is not None
+        for row in read_rows(path):
+            added += self.add_lead(
+                row.get("email"), f"csv:{path}", row.get("first_name") or "", row.get("last_name") or "",
+                row.get("title") or "", row.get("company") or "", row.get("segment") or "default",
+                row.get("timezone") or "",
+            ) is not None
         return added
 
     def collect_website(self, domain, segment="default", company="", timezone=""):
@@ -176,18 +190,21 @@ class LeadCollectionAgent:
         """A CSV of company websites: website (or domain), company, segment, timezone.
 
         The team chooses the companies; this reads each one's own site for published addresses.
+        'unreadable' counts rows with no website, so a wrong file never looks like an empty run.
         """
-        summary = {"sites": 0, "added": 0, "skipped": 0}
+        summary = {"sites": 0, "added": 0, "skipped": 0, "unreadable": 0}
         seen = set()
-        with open(path, newline="", encoding="utf-8-sig") as handle:
-            for row in csv.DictReader(handle):
-                domain = normalise_domain(row.get("website") or row.get("domain"))
-                if not domain or domain in seen:
-                    continue
-                seen.add(domain)
-                summary["sites"] += 1
-                added = self.collect_website(domain, row.get("segment") or "default", row.get("company") or "",
-                                             row.get("timezone") or "")
-                summary["added"] += added
-                summary["skipped"] += added == 0
+        for row in read_rows(path):
+            domain = normalise_domain(row.get("website") or row.get("domain") or row.get("site"))
+            if not domain:
+                summary["unreadable"] += any(row.values())
+                continue
+            if domain in seen:
+                continue
+            seen.add(domain)
+            summary["sites"] += 1
+            added = self.collect_website(domain, row.get("segment") or "default", row.get("company") or "",
+                                         row.get("timezone") or "")
+            summary["added"] += added
+            summary["skipped"] += added == 0
         return summary

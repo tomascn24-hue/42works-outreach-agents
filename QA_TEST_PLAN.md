@@ -126,7 +126,7 @@ Then run:
 python -m outreach --db qa.sqlite3 collect-sites sites.csv
 ```
 
-**Expected:** a summary such as `{"sites": 1, "added": N, "skipped": 0 or 1}`. Every address added must end in the company's own domain. Many sites publish no address at all: `added: 0` is then correct. Delete `qa.sqlite3` afterwards, because it may hold real addresses.
+**Expected:** a summary such as `{"sites": 1, "added": N, "skipped": 0 or 1, "unreadable": 0}`. The file may use `,` or `;` (Excel) as separator. If `unreadable` is above 0, those rows had no website the agent could read. Every address added must end in the company's own domain. Many sites publish no address at all: `added: 0` is then correct. Delete `qa.sqlite3` afterwards, because it may hold real addresses.
 
 ## Recording the results
 
