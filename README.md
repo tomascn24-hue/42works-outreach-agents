@@ -172,7 +172,7 @@ python -m outreach eval-score --dir evaluation
 
 | Item | Status |
 |---|---|
-| Agent logic, guardrails, public endpoints and review interface | 239 automated tests pass |
+| Agent logic, guardrails, public endpoints and review interface | 240 automated tests pass |
 | Unsubscribe page and open pixel | A simulated campaign runs against the real server over HTTP on one computer (`python rehearsal.py`). Not yet online with HTTPS |
 | Whether the tests catch faults | 46 rules were disabled one at a time, and the tests failed each time |
 | Full campaign flow | Simulated with 2 inboxes and 2 time zones: 500 emails, 0 breaches, never above 30 per inbox per day, every follow-up in the same thread |
@@ -201,7 +201,7 @@ The project is delivered as a tested system with a simulated campaign. No real o
 | Scheduler to run `cycle --live` every hour and `poll-inbox` every few minutes for each inbox, PostgreSQL and backups | T12 |
 | Sending mailboxes with IMAP access | 42works |
 | Real draft-quality evaluation with the OpenAI key (`eval-export`) | This team |
-| Real best-practice sources: the targets in the settings are team placeholders and are not updated automatically | This team |
+| Best-practice targets: sourced on 25 Dec 2026 (see `best_practices` in the settings). They are not updated automatically: review them once or twice a year | 42works |
 
 The endpoints must call:
 

@@ -47,8 +47,17 @@
   "min_overlap": 1.0,
   "min_sample_per_variant": 50,
   "best_practices": {
-    "max_body_words": 120,
-    "max_subject_chars": 60,
-    "source": "Team-curated targets. Review and update these by hand before the pilot."
+    "max_body_words": 125,
+    "max_subject_chars": 40,
+    "reviewed_on": "2026-12-25",
+    "sources": [
+      {"target": "max_body_words", "url": "https://blog.boomerangapp.com/2016/02/7-tips-for-getting-more-responses-to-your-emails-with-data/",
+       "finding": "50 to 125 words had the highest response rates (over 40 million emails, 2016, all kinds of email)"},
+      {"target": "max_body_words", "url": "https://www.lemlist.com/blog/cold-email-length",
+       "finding": "cold email campaigns: best at 101 to 150 words in the US, under 50 words in Europe (vendor data, 2025-2026)"},
+      {"target": "max_subject_chars", "url": "https://www.lemlist.com/blog/cold-email-subject-line",
+       "finding": "21 to 40 characters had the highest reply rate in Europe, and beat 60+ characters in the US (vendor data)"}
+    ],
+    "limits": "Mostly data from email tool vendors about their own users. No Canadian figures. Studies disagree: a Backlinko and Pitchbox study found 36 to 50 characters best for subjects. Starting points to test, not rules."
   }
 }

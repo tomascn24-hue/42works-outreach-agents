@@ -108,3 +108,16 @@ class SiteCleanupTests(Base):
         path.write_bytes("website;company\nhttps://acme.example.test?a=1;Café Montréal\n".encode("cp1252"))
         self.assertEqual(list(read_rows(path)), [{"website": "https://acme.example.test?a=1", "company": "Café Montréal"}])
         self.assertEqual(normalise_domain("https://acme.example.test?a=1"), "acme.example.test")
+
+
+class BestPracticeTargets(Base):
+    def test_example_targets_have_sources_and_the_subjects_meet_them(self):
+        import json
+        from test_agents import ROOT
+        settings = json.loads((ROOT / "config" / "campaign.example.json").read_text(encoding="utf-8"))
+        practices = settings["best_practices"]
+        sourced = {s["target"] for s in practices["sources"] if s["url"].startswith("https://") and s["finding"]}
+        self.assertEqual(sourced, {"max_body_words", "max_subject_chars"})
+        self.assertLessEqual(practices["max_body_words"], settings["max_words"])
+        for subject in settings["subject_variants"].values():
+            self.assertLessEqual(len(subject), practices["max_subject_chars"], subject)

@@ -14,7 +14,7 @@ For the QA tester (Abdou). It takes about an hour and a half and needs no API ke
 python -m unittest discover -s tests
 ```
 
-**Expected:** the last lines say `Ran 239 tests` (or more) and `OK`. Note the number of tests and the time. Anything else is a failure: copy the error text.
+**Expected:** the last lines say `Ran 240 tests` (or more) and `OK`. Note the number of tests and the time. Anything else is a failure: copy the error text.
 
 ## Test 2: simulated campaign
 
