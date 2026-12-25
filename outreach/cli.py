@@ -131,12 +131,16 @@ def _llm(args):
 TRIAL_LLM_HOSTS = ("integrate.api.nvidia.com",)
 
 
+def is_trial_model():
+    base = os.environ.get("OPENAI_BASE_URL", "").lower()
+    return any(host in base for host in TRIAL_LLM_HOSTS) and os.environ.get("LLM_PRODUCTION_TERMS") != "confirmed"
+
+
 def check_live_model():
     """The free NVIDIA API trial forbids production use (s.1.2) and personal data (s.2.6a), and may use
     content to improve NVIDIA models (s.3.3). Real sends include prospects' names, so they need a
     production agreement: set LLM_PRODUCTION_TERMS=confirmed only once 42works has one in writing."""
-    base = os.environ.get("OPENAI_BASE_URL", "")
-    if any(host in base for host in TRIAL_LLM_HOSTS) and os.environ.get("LLM_PRODUCTION_TERMS") != "confirmed":
+    if is_trial_model():
         raise SettingsError("the NVIDIA API trial does not allow production use or personal data; "
                             "set LLM_PRODUCTION_TERMS=confirmed only with a production agreement")
 
@@ -159,6 +163,16 @@ def main(argv=None):
     args = _parser().parse_args(argv)
     try:
         llm = _llm(args)
+        if is_trial_model() and isinstance(llm, OpenAILLM) and args.command in NEEDS_MODEL - {"llm-check"}:
+            if args.command == "poll-inbox":
+                # Real replies are personal data. Without a model the rules still catch opt-outs,
+                # and every other reply waits for a person.
+                llm = None
+                print("warning: NVIDIA trial key: replies are not sent to the model; a person must read them",
+                      file=sys.stderr)
+            else:
+                print("warning: NVIDIA trial key: use fictional leads only, its terms forbid personal data",
+                      file=sys.stderr)
         if getattr(args, "live", False) and args.offline:
             raise SettingsError("--live cannot be combined with --offline")
     except SettingsError as exc:

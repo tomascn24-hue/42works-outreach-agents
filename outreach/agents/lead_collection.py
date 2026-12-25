@@ -1,5 +1,6 @@
 """Lead Collection Agent (T3): compiles prospect emails and company details."""
 import csv
+import io
 import json
 import re
 import secrets
@@ -30,7 +31,9 @@ CONTACT_PAGES = ("", "/contact", "/contact-us", "/about", "/about-us", "/team")
 NO_SOLICITATION = re.compile(
     r"(no|not accept|do not (send|want)|does not (accept|want)|not wish to receive)\s+(any\s+)?"
     r"((unsolicited|commercial|marketing|sales|promotional)\s+){1,3}(e-?mails?|messages?|solicitations?|offers?|calls?)"
-    r"|\bno solicit(ing|ation|ations)?\b|unsolicited (e-?mails?|messages?|solicitations?) (are|will be) not"
+    r"|\bno solicit(ing|ation|ations)?\b"
+    r"|\bunsolicited\s+(\w+\s+){0,2}(e-?mails?|messages?|solicitations?|sales|offers?|calls?)\b"
+    r"|\b(e-?mails?|courriels?|messages?|sollicitations?)\s+(\w+\s+)?non[- ]sollicit"
     r"|aucune sollicitation|pas de sollicitation|sollicitations? non sollicit|ne (pas|aucun).{0,30}sollicitation",
     re.I)
 GENERIC_MAILBOX = re.compile(
@@ -39,25 +42,39 @@ GENERIC_MAILBOX = re.compile(
 _PERSONAL = re.compile(r"^([a-z]{2,})[._-]([a-z]{2,})$")
 
 
+_HIDDEN = re.compile(r"<(script|style|template)\b.*?</\1\s*>|<!--.*?-->", re.I | re.S)
+_JSON_ESCAPE = re.compile(r"\\u00([0-9a-f]{2})", re.I)
+
+
+def visible_text(html):
+    """All the text a visitor sees. Unlike html_to_text it keeps the footer and menus, where
+    companies usually put the notice refusing unsolicited messages."""
+    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", _HIDDEN.sub(" ", html))))
+
+
 def read_rows(path):
     """Rows of a CSV with lower-case, trimmed headers.
 
     Accepts the ';' separator that Excel uses in Portuguese and French locales, and headers
-    such as 'Website' or ' company'.
+    such as 'Website' or ' company'. Excel's plain "CSV" format is not UTF-8, so accented names
+    are read as Windows-1252 when UTF-8 fails.
     """
-    with open(path, newline="", encoding="utf-8-sig") as handle:
-        sample = handle.read(4096)
-        handle.seek(0)
-        header = sample.splitlines()[0] if sample else ""
-        delimiter = ";" if header.count(";") > header.count(",") else ","
-        for row in csv.DictReader(handle, delimiter=delimiter):
-            yield {(k or "").strip().lower(): (v or "").strip() for k, v in row.items() if k is not None}
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")
+    header = text.splitlines()[0] if text else ""
+    delimiter = ";" if header.count(";") > header.count(",") else ","
+    for row in csv.DictReader(io.StringIO(text, newline=""), delimiter=delimiter):
+        yield {(k or "").strip().lower(): (v or "").strip() for k, v in row.items() if k is not None}
 
 
 def normalise_domain(value):
     """'https://www.Acme.ca/contact' -> 'acme.ca'."""
     value = (value or "").strip().lower()
-    value = re.sub(r"^[a-z]+://", "", value).split("/", 1)[0].split(":", 1)[0]
+    value = re.split(r"[/?#:]", re.sub(r"^[a-z]+://", "", value), maxsplit=1)[0]
     return value.removeprefix("www.")
 
 
@@ -163,7 +180,7 @@ class LeadCollectionAgent:
             html = self.fetcher.get(url)
             if html:
                 pages.append((url, html, html_to_text(html)))
-        refusal = next((url for url, _, text in pages if NO_SOLICITATION.search(text)), None)
+        refusal = next((url for url, html, _ in pages if NO_SOLICITATION.search(visible_text(html))), None)
         if refusal:
             self.ctx.audit(ACTOR, "site_skipped", "domain", domain, {"reason": "no-solicitation notice", "url": refusal})
             return 0
@@ -173,8 +190,10 @@ class LeadCollectionAgent:
                 title = _TITLE.search(html)
                 if title:
                     company = re.split(r"\s[|\-–—]\s", unescape(title.group(1)).strip())[0].strip()
-            # mailto: links are often URL-encoded ("mailto:%20info@...").
-            for email in _FIND_EMAIL.findall(text + " " + unquote(unescape(html))):
+            # mailto: links are often URL-encoded ("mailto:%20info@..."), and page data in scripts is
+            # JSON-escaped ("\\u003einfo@..."): undo both, or the code becomes part of the address.
+            source = _JSON_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), unquote(unescape(html)))
+            for email in _FIND_EMAIL.findall(text + " " + source):
                 email = email.lower().lstrip("%.-_+")
                 if (email.endswith("@" + domain) or email.endswith("." + domain)) and email not in found:
                     found.add(email)

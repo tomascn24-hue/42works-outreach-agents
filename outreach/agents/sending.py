@@ -139,6 +139,9 @@ class SendingAgent:
         if message is None or message["status"] != "sending":
             raise ValueError(f"message {message_id} is not stuck in sending")
         if outcome == "sent":
+            if not provider_id and message["provider"] == "smtp":
+                # Over SMTP the provider id is our own Message-ID; without it, opens and bounces are lost.
+                provider_id = message["message_id_header"]
             self._mark_sent(message, provider_id, actor=reviewer)
         else:
             with ctx.db.tx():

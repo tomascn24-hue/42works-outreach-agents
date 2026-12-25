@@ -202,6 +202,13 @@ class ContentRuleTests(Base):
                                  lead, self.settings())
         self.assertFalse(any(p.startswith("banned content") for p in problems))
 
+    def test_suite_number_in_the_postal_address_is_not_a_claim(self):
+        lead = self.get_lead(self.lead())
+        settings = {**self.settings(), "physical_address": "#1200 - 1055 West Hastings St, Vancouver"}
+        for text, blocked in (("We build websites.", False), ("We are the #1 agency.", True)):
+            problems = check_content("Hello", f"Hi Ana,\n\n{text}\n-- \n{settings['physical_address']}", lead, settings)
+            self.assertEqual(any(p.startswith("banned content") for p in problems), blocked, text)
+
 
 class LiveChecks(Base):
     def live_settings(self, **values):
@@ -216,6 +223,22 @@ class LiveChecks(Base):
             validate_live(self.live_settings(open_tracking_base_url="http://track.example.test/o/"))
         with self.assertRaises(SettingsError):
             validate_live(self.live_settings(meeting_link=""))
+
+    def test_links_that_would_break_when_the_code_is_added_are_refused(self):
+        for key in ("unsubscribe_base_url", "open_tracking_base_url"):
+            with self.assertRaises(SettingsError):
+                validate_live(self.live_settings(**{key: "https://u.example.test/u"}))
+
+
+class StuckTests(Base):
+    def test_resolving_as_sent_without_an_id_keeps_opens_and_bounces(self):
+        _, message_id = self.approved_message()
+        self.ctx.db.execute("UPDATE messages SET status='sending', provider='smtp', open_token='tok',"
+                            " message_id_header='<m@demo.example.test>', sent_at=? WHERE id=?",
+                            (self.ctx.now_iso(), message_id))
+        self.orch.sender.resolve_stuck(message_id, "Tester", "sent")
+        self.assertEqual(self.get_message(message_id)["provider_id"], "<m@demo.example.test>")
+        self.assertTrue(self.orch.sender.record_open("tok"))
 
 
 class LlmCheckTests(Base):
@@ -295,3 +318,36 @@ class TrialModelTests(Base):
             check_live_model()
         with mock.patch.dict(os.environ, {}, clear=True):
             check_live_model()
+
+    def test_real_replies_never_reach_the_trial_model(self):
+        import contextlib
+        import io
+        from pathlib import Path
+
+        from outreach import cli
+        seen = []
+
+        class Reader:
+            def __init__(self, ctx, *args, **kwargs):
+                seen.append(ctx.llm)
+
+            def poll(self):
+                return {}
+
+        args = ["--db", str(Path(self.tmp.name) / "p.sqlite3"), "poll-inbox", "--host", "h", "--user", "u"]
+        nim = {"OPENAI_BASE_URL": "https://integrate.api.nvidia.com/v1", "OPENAI_API_KEY": "k"}
+        for extra in ({}, {"LLM_PRODUCTION_TERMS": "confirmed"}):
+            err = io.StringIO()
+            with mock.patch.dict(os.environ, {**nim, **extra}), mock.patch.object(cli, "ImapReplyReader", Reader), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                self.assertEqual(cli.main(args) or 0, 0)
+            self.assertEqual("NVIDIA trial key" in err.getvalue(), not extra)
+        self.assertIsNone(seen[0])
+        self.assertIsNotNone(seen[1])
+
+    def test_without_a_model_opt_outs_still_work_and_the_rest_waits_for_a_person(self):
+        from outreach.agents.reply_handler import ReplyAgent
+        self.ctx.llm = None
+        agent = ReplyAgent(self.ctx)
+        self.assertEqual(agent.classify("Please unsubscribe me")[0], "opt_out")
+        self.assertEqual(agent.classify("Yes, happy to chat")[0], "opt_out_pending")

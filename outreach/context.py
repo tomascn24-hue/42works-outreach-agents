@@ -81,6 +81,9 @@ def validate_live(s):
     tracking = s.get("open_tracking_base_url") or ""
     if tracking and not tracking.startswith("https://"):
         raise SettingsError("open_tracking_base_url must be https")
+    for key in ("unsubscribe_base_url", "open_tracking_base_url"):
+        if s.get(key) and not s[key].endswith(("/", "=")):  # the person's code is added right after it
+            raise SettingsError(f"{key} must end in / (for example https://outreach.example.com/u/)")
     if not s.get("meeting_link"):
         raise SettingsError("meeting_link is empty (42works will send a Google Calendar booking link)")
 

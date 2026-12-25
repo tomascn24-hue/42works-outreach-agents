@@ -162,7 +162,7 @@ python -m outreach eval-score --dir evaluation
 
 | Item | Status |
 |---|---|
-| Agent logic, guardrails and public endpoints | 215 automated tests pass |
+| Agent logic, guardrails and public endpoints | 223 automated tests pass |
 | Unsubscribe page and open pixel | A simulated campaign runs against the real server over HTTP on one computer (`python rehearsal.py`). Not yet online with HTTPS |
 | Whether the tests catch faults | 46 rules were disabled one at a time, and the tests failed each time |
 | Full campaign flow | Simulated with 2 inboxes and 2 time zones: 500 emails, 0 breaches, never above 30 per inbox per day, every follow-up in the same thread |

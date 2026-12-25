@@ -49,8 +49,10 @@ def allowed_link_hosts(settings):
 def check_content(subject, body, lead, settings):
     problems = []
     text = subject + "\n" + body
+    # The postal address is ours and fixed: a suite such as "#1200" is not a "#1" claim.
+    claims = text.replace(settings["physical_address"], "") if settings["physical_address"] else text
     for phrase in settings["banned_phrases"]:
-        if re.search(phrase, text, re.I):
+        if re.search(phrase, claims, re.I):
             problems.append(f"banned content: {phrase}")
     if "{" in text or "}" in text:
         problems.append("unresolved template placeholder")

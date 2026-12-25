@@ -4,7 +4,7 @@ from pathlib import Path
 
 from test_agents import Base
 
-from outreach.agents.lead_collection import LeadCollectionAgent, name_from_address, normalise_domain
+from outreach.agents.lead_collection import LeadCollectionAgent, name_from_address, normalise_domain, read_rows
 from outreach.web import FakeFetcher
 
 CONTACT = ("<html><title>Acme Logistics | Home</title><body><p>Contact jane.doe@acme.example.test or "
@@ -83,3 +83,28 @@ class SiteCleanupTests(Base):
         self.assertEqual(collector.collect_website("acme.example.test"), 2)
         emails = {r["email"] for r in self.ctx.db.all("SELECT email FROM leads")}
         self.assertEqual(emails, {"info@acme.example.test", "ceo@acme.example.test"})
+
+    def collect(self, html):
+        self.ctx.db.execute("DELETE FROM leads")
+        LeadCollectionAgent(self.ctx, FakeFetcher({"https://acme.example.test": html}),
+                            domain_check=lambda d: True).collect_website("acme.example.test")
+        return [r["email"] for r in self.ctx.db.all("SELECT email FROM leads")]
+
+    def test_refusal_in_the_footer_or_in_other_words_skips_the_site(self):
+        link = '<a href="mailto:info@acme.example.test">Email</a>'
+        self.assertEqual(self.collect(f"<body><footer>{link}</footer></body>"), ["info@acme.example.test"])
+        self.assertEqual(self.collect(f"<body><footer>No <b>unsolicited</b> emails, please. {link}</footer></body>"), [])
+        for notice in ("Unsolicited emails will not be accepted.", "Please don't send unsolicited emails.",
+                       "We are not accepting unsolicited sales emails.", "Unsolicited commercial emails are prohibited.",
+                       "Pas de courriels non sollicités."):
+            self.assertEqual(self.collect(f"<body><p>{notice}</p>{link}</body>"), [], notice)
+
+    def test_json_escaped_page_data_does_not_corrupt_the_address(self):
+        self.assertEqual(self.collect('<script>{"x":"\\u003einfo@acme.example.test\\u003c"}</script>'),
+                         ["info@acme.example.test"])
+
+    def test_excel_ansi_csv_and_links_with_a_query(self):
+        path = Path(self.tmp.name) / "ansi.csv"
+        path.write_bytes("website;company\nhttps://acme.example.test?a=1;Café Montréal\n".encode("cp1252"))
+        self.assertEqual(list(read_rows(path)), [{"website": "https://acme.example.test?a=1", "company": "Café Montréal"}])
+        self.assertEqual(normalise_domain("https://acme.example.test?a=1"), "acme.example.test")
