@@ -108,7 +108,7 @@ Every action is written to `audit_log`. Database triggers prevent updates and de
 
 ## Running a real campaign
 
-1. Copy `config/campaign.example.json` to `config/campaign.json` and replace every `REPLACE` value. Claims must come from 42works. Live sending refuses to start while any placeholder remains. Add one entry per sending inbox to `inboxes`, keep `meeting_link` (already set to the 42works Google Calendar page; live sending refuses to start without it), and set `open_tracking_base_url` to the HTTPS address of the open pixel that T9/T12 host.
+1. Copy `config/campaign.example.json` to `config/campaign.json` and replace every `REPLACE` value. Claims must come from 42works. Live sending refuses to start while any placeholder remains. Add one entry per sending inbox to `inboxes`, keep `meeting_link` (already set to the 42works Google Calendar page; live sending refuses to start without it), and set `open_tracking_base_url` to the HTTPS address where `public_server.py` is hosted.
 2. Set the environment variables below.
 3. Run the steps below. `send` without `--live` only shows what would happen and changes nothing. Add `--live` when you are ready to send real email.
 

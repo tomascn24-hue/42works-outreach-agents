@@ -4,7 +4,7 @@ For the QA tester (Abdou). It takes about an hour and a half and needs no API ke
 
 ## Setup
 
-1. Accept the GitHub invitation to `tomascn24-hue/42works-outreach-agents`, then download the code: **Code → Download ZIP** and unzip it, or run `git clone`. Until it is merged into `main`, the latest work is on the branch **`ionos-nim-leads`**: choose it in the branch menu before downloading, or run `git checkout ionos-nim-leads`.
+1. Accept the GitHub invitation to `tomascn24-hue/42works-outreach-agents`, then download the code: **Code → Download ZIP** and unzip it, or run `git clone`. The latest version is on the `main` branch.
 2. Install Python 3.10 or later. On Windows, also run `pip install tzdata`.
 3. Open a terminal in the `42works-outreach-agents` folder. If `python` does not start on Windows, use the full path to `python.exe`.
 
