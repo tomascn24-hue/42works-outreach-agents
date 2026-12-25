@@ -195,12 +195,12 @@ The project is delivered as a tested system with a simulated campaign. No real o
 | Postal address: 42works sends it after Christmas. The work continues without it, but `--live` refuses to start until it is set | 42works |
 | Check that outreach complies with CASL and other applicable law (the system enforces opt-outs but does not establish a legal basis for contact) | 42works and the team |
 | Decide who reviews and on which computer: the review interface (T6) opens only on the machine that holds the campaign database | 42works |
-| `public_server.py` online over HTTPS, on an always-on machine (see `INTEGRATION.md`). **The unsubscribe page is mandatory: the link in each email does nothing until it is online** | T9, T12, and the 42works domain |
-| SPF, DKIM and DMARC on the sending domain | T12 and 42works |
+| `public_server.py` online over HTTPS, on an always-on machine (see `INTEGRATION.md`). **The unsubscribe page is mandatory: the link in each email does nothing until it is online** | 42works |
+| SPF, DKIM and DMARC on the sending domain | 42works |
 | Domain warm-up. **Out of the project scope** (Dec 2026): 42works does it once it has the domain | 42works |
-| Scheduler to run `cycle --live` every hour and `poll-inbox` every few minutes for each inbox, PostgreSQL and backups | T12 |
+| Scheduler to run `cycle --live` every hour and `poll-inbox` every few minutes for each inbox, PostgreSQL and backups | 42works |
 | Sending mailboxes with IMAP access | 42works |
-| Real draft-quality evaluation with the OpenAI key (`eval-export`) | This team |
+| Draft-quality evaluation with the real AI model (`eval-export`, `eval-score`), then adjust the writing prompt. **Not done in this project**: draft quality with a real model has not been measured | 42works |
 | Best-practice targets: sourced on 25 Dec 2026 (see `best_practices` in the settings). They are not updated automatically: review them once or twice a year | 42works |
 
 The endpoints must call:
