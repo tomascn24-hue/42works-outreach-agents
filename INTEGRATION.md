@@ -180,15 +180,15 @@ Keep them in the hosting platform's secret store, never in the repository.
 
 ### Database
 
-SQLite on a persistent disk is enough for the pilot.
+SQLite on a persistent disk is enough for a first campaign.
 
 - **Daily backup:** a copy taken while the system is running (`python -c "import sqlite3; s=sqlite3.connect('campaign.sqlite3'); d=sqlite3.connect('backup.sqlite3'); s.backup(d)"`), stored off the server.
-- **Restore test:** restore a backup once before the pilot, and check that `verify-audit` says the chain is intact.
+- **Restore test:** restore a backup once before the first real email, and check that `verify-audit` says the chain is intact.
 - **PostgreSQL** (SoW plan) means replacing `outreach/db.py` and a few SQLite-specific queries. That is agent code, so plan it with the agents team.
 
 ### DNS for the sending domain
 
-Once 42works buys the domain and gives access, set up the IONOS mailboxes on it and add the SPF and DKIM records that IONOS shows for the domain, plus a DMARC record. Start with `p=none` and a reporting address. Then follow the warm-up in the settings (`warmup`), which the code already enforces.
+Once 42works buys the domain and gives access, set up the IONOS mailboxes on it and add the SPF and DKIM records that IONOS shows for the domain, plus a DMARC record. Start with `p=none` and a reporting address. Warming up the domain is out of the project scope: 42works does it once it has the domain (decision of Dec 2026). The code still limits each new inbox to the daily numbers in `warmup` (5, 10, 15 and so on, up to 30). Keep that limit as a safeguard; if 42works has finished its own warm-up, `"warmup": []` turns the ramp off and leaves the daily cap.
 
 ## Checklist before the first real email
 
@@ -196,7 +196,7 @@ Once 42works buys the domain and gives access, set up the IONOS mailboxes on it 
 - [ ] A test email's open shows up in the report (open pixel endpoint working; open the email with images shown).
 - [ ] A test email to a non-existent address is marked bounced after the next `poll-inbox`.
 - [ ] A reply sent from the team inbox appears in `replies-list` after the next `poll-inbox`.
-- [ ] A test booking through the link in the email marks the lead as `goal_met`.
+- [ ] A test booking through the link in the email, recorded with `booking --email <guest address>`, marks the lead as `goal_met`.
 - [ ] Test mode (`test_recipient`) was used for the quality test, in a separate database.
 - [ ] The backup has been restored once.
 - [ ] `verify-audit` passes, and the report shows 0 breaches.

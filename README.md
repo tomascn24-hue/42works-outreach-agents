@@ -107,7 +107,7 @@ Every action is written to `audit_log`. Database triggers prevent updates and de
 
 ## Running a real campaign
 
-1. Copy `config/campaign.example.json` to `config/campaign.json` and replace every `REPLACE` value. Claims must come from 42works. Live sending refuses to start while any placeholder remains. Add one entry per sending inbox to `inboxes`, set `meeting_link` to the 42works Google Calendar booking link (live sending refuses to start without it), and set `open_tracking_base_url` to the HTTPS address of the open pixel that T9/T12 host.
+1. Copy `config/campaign.example.json` to `config/campaign.json` and replace every `REPLACE` value. Claims must come from 42works. Live sending refuses to start while any placeholder remains. Add one entry per sending inbox to `inboxes`, keep `meeting_link` (already set to the 42works Google Calendar page; live sending refuses to start without it), and set `open_tracking_base_url` to the HTTPS address of the open pixel that T9/T12 host.
 2. Set the environment variables below.
 3. Run the steps below. `send` without `--live` only shows what would happen and changes nothing. Add `--live` when you are ready to send real email.
 
@@ -149,7 +149,7 @@ Set `test_recipient` in the campaign file to a team address. Every email, includ
 
 Use a separate database for test mode (`--db test.sqlite3`). The leads in it have "received" emails, so the send gate refuses to send for real from a database that was used for test sends.
 
-## Measuring draft quality before the pilot
+## Measuring draft quality before real emails
 
 ```bash
 python -m outreach eval-export --out evaluation --limit 50
@@ -172,17 +172,21 @@ python -m outreach eval-score --dir evaluation
 | Resend client (only if `OUTREACH_MAILER=resend`) | Tested against a local stand-in server only. **Never run against the real service.** Still to confirm with a real account: that it keeps the Message-ID we set (threading and reply matching depend on it) and that it honours the `Idempotency-Key` header |
 | ZeroBounce and Slack clients | Tested against local stand-ins only |
 | IMAP reader | Tested with a simulated mailbox only. **Never run against a real mailbox** |
-| Success criteria (3% open rate, 0.01% response rate) | **Not yet shown.** The demo rates are simulated; only a real pilot can show them |
+| Success criteria (3% open rate, 0.01% response rate) | **Not yet shown.** The demo rates are simulated; only real sending can show them, and the project is delivered without a live pilot (team decision, Dec 2026) |
 
-## Needed before the pilot
+## Needed before sending real email
+
+The project is delivered as a tested system with a simulated campaign. No real outreach email has been sent. This list is for whoever starts real sending after the handover.
 
 | Item | Owner |
 |---|---|
-| Approved claims, postal address, sending domain and booking page | 42works |
+| Approved claims and sending domain | 42works |
+| Postal address: 42works sends it after Christmas. The work continues without it, but `--live` refuses to start until it is set | 42works |
 | Check that outreach complies with CASL and other applicable law (the system enforces opt-outs but does not establish a legal basis for contact) | 42works and the team |
 | HITL interface (T6) connected to `review.py` | T6 |
 | Public HTTPS endpoints that call these functions. **The unsubscribe endpoint is mandatory: the link in each email does nothing until it exists** | T9, T12 |
-| SPF, DKIM and DMARC on the sending domain, and 2 to 4 weeks of warm-up | T12 and 42works |
+| SPF, DKIM and DMARC on the sending domain | T12 and 42works |
+| Domain warm-up. **Out of the project scope** (Dec 2026): 42works does it once it has the domain | 42works |
 | Scheduler to run `cycle --live` every hour and `poll-inbox` every few minutes for each inbox, PostgreSQL and backups | T12 |
 | Sending mailboxes with IMAP access | 42works |
 | Real draft-quality evaluation with the OpenAI key (`eval-export`) | This team |
@@ -194,7 +198,8 @@ The endpoints must call:
 |---|---|
 | Unsubscribe link | `ReplyAgent.unsubscribe(token)` |
 | Provider events | `SendingAgent.ingest_event(provider_id, event)` |
-| Calendar bookings, passing the `utm_content` value | `ReplyAgent.record_booking(ref)` |
+| Calendar bookings, passing the `utm_content` value (Calendly) | `ReplyAgent.record_booking(ref)` |
+| Google Calendar bookings: Google drops `utm_content`, so match by the guest's address | `ReplyAgent.record_booking(email=...)` |
 
 Replies need no endpoint: `poll-inbox` reads them from the mailbox.
 

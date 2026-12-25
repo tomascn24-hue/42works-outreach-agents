@@ -2,7 +2,7 @@
   "inboxes": [
     {"address": "REPLACE@REPLACE.example", "from_name": "REPLACE sender name", "signature": "REPLACE sender name\n42works"}
   ],
-  "meeting_link": "",
+  "meeting_link": "https://calendar.app.google/4fgfkvtJ8CMZqkTg6",
   "open_tracking_base_url": "",
   "test_recipient": "",
   "physical_address": "REPLACE with 42works postal address",

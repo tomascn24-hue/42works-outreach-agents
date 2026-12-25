@@ -7,12 +7,18 @@ For the people who run campaigns at 42works and the team that supports them. Com
 | When | Who | What |
 |---|---|---|
 | Morning | Reviewer | `review-list`: check each draft against its sources, then `approve`, `edit` or `reject --feedback` |
-| Morning | Reviewer | `replies-list`: decide every held reply with `resolve-reply` (`opt_out`, `continue`, `interested`, `meeting_booked`) |
 | Every hour (scheduler) | System | `cycle --live`: research, draft, send, follow-ups and learning |
 | Every 5 minutes (scheduler) | System | `poll-inbox` for each sending mailbox: replies, opt-outs and automatic replies |
 | After the last cycle of the day | Operator | `stuck-list` must be empty; resolve anything listed (see below) |
+| When a booking arrives in Google Calendar | Reviewer | `booking --email <guest address>`: Google does not tell the system about bookings. This records the meeting and stops the follow-ups |
+| Weekly (42works decision, Dec 2026) | Reviewer | `replies-list`: decide every held reply with `resolve-reply` (`opt_out`, `continue`, `interested`, `meeting_booked`) |
 | Weekly | Campaign owner | `report --out reports`, then `proposals` and `decide` for each pending proposal |
 | Weekly | Operator | `verify-audit` must say the chain is intact |
+
+A weekly review of held replies is safe, because nothing more is sent to a lead whose reply is waiting. Two rules keep it that way:
+
+- **Never skip a week.** A held reply may be a request to stop. CASL gives 10 business days to act on one, so a missed review could break the limit. Clear requests and the unsubscribe link are handled at once, without a reviewer.
+- **Answer positive replies when the alert arrives.** They are in the same list, but a prospect who wants to talk should not wait up to a week.
 
 When checking a draft:
 
@@ -54,7 +60,7 @@ Pause, and check the latest lead source: bounces usually come from one list. Tur
 
 ### Opens fall suddenly, or IONOS or Google Postmaster warns about reputation
 
-The domain may be landing in spam. Pause, check SPF, DKIM and DMARC, lower `daily_cap_per_inbox` with a new settings version, and restart the warm-up.
+The domain may be landing in spam. Pause, check SPF, DKIM and DMARC, lower `daily_cap_per_inbox` with a new settings version, and repeat the warm-up (run by 42works).
 
 ### OpenAI is unavailable
 
@@ -72,7 +78,7 @@ Their address stays on the suppression list, which is needed so they are never c
 
 Check the password, and whether the provider needs an app password and IMAP turned on (Google Workspace and Microsoft 365 do). Until it works, replies pile up unread in the mailbox; nothing is lost, and they are handled on the next successful poll. Meanwhile follow-ups can still go to people who already answered, so pause the campaign if it stays down for more than a few hours.
 
-## Testing with real emails before the pilot
+## Testing with real emails before a campaign
 
 1. Use a separate database: add `--db test.sqlite3` to every command.
 2. Set `test_recipient` to the team inbox in a copy of the campaign file, then `init` with it.
@@ -86,7 +92,7 @@ Check the password, and whether the provider needs an app password and IMAP turn
 Settings are versioned, and each change records who approved it and why.
 
 - **Content or limits:** edit a copy of the campaign file, then run `init --config <file> --approved-by "Name"`. This creates a new version, and the hard limits in the code still apply.
-- **New inbox:** add it to `inboxes`. It starts its own warm-up, and existing leads keep the inbox that first wrote to them.
+- **New inbox:** add it to `inboxes`. It starts with its own low daily limit (`warmup`), and existing leads keep the inbox that first wrote to them.
 - **Removing an inbox:** unsent messages from it are blocked. A lead whose first email was blocked goes to `needs_manual`; requeue it to redraft from another inbox. Follow-ups are redrafted from another inbox automatically, but they no longer appear in the same thread as the first email.
 
 ## Before every release
