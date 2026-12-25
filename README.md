@@ -56,7 +56,8 @@ Supporting modules:
 | Module | Purpose |
 |---|---|
 | `orchestrator.py` | Runs one cycle of all agents and sends the review digest |
-| `review.py` | Human review service for the HITL UI (T6) to call |
+| `review.py` | Human review service that the HITL UI (T6) calls |
+| `../review_ui.py`, `../ui/` | Review interface (T6): drafts with sources, replies, proposals, exceptions, metrics and emergency stop |
 | `notify.py` | Slack alerts |
 | `email_verification.py` | Mailbox check (ZeroBounce) |
 | `evaluation.py` | Human rating of real drafts |
@@ -143,6 +144,15 @@ python -m outreach report --out reports
 
 `python -m outreach cycle` runs one full pass. `python -m outreach --help` lists every command. Without `OPENAI_API_KEY`, commands that need the model stop with an error; `--offline` is for tests and demos and cannot be combined with `--live`.
 
+### Reviewing in the browser instead of the command line
+
+```bash
+python review_ui.py                         # practice session with fictional data, discarded at the end
+python review_ui.py --db campaign.sqlite3   # the real campaign: decisions are saved
+```
+
+Sign in with your name and the access code shown in the terminal. The name is stored with every decision. The page opens only on that computer and never sends email: approved drafts leave with `send` or `cycle`.
+
 ## Test mode: real emails to the team only
 
 Set `test_recipient` in the campaign file to a team address. Every email, including follow-ups, is then really sent from the IONOS mailbox, but to that address, with the subject starting `[TEST for <prospect>]`. Everything else works as in a real campaign: reading replies (answer from the team inbox), alerts and reports. Reports are marked as test sends.
@@ -162,7 +172,7 @@ python -m outreach eval-score --dir evaluation
 
 | Item | Status |
 |---|---|
-| Agent logic, guardrails and public endpoints | 223 automated tests pass |
+| Agent logic, guardrails, public endpoints and review interface | 239 automated tests pass |
 | Unsubscribe page and open pixel | A simulated campaign runs against the real server over HTTP on one computer (`python rehearsal.py`). Not yet online with HTTPS |
 | Whether the tests catch faults | 46 rules were disabled one at a time, and the tests failed each time |
 | Full campaign flow | Simulated with 2 inboxes and 2 time zones: 500 emails, 0 breaches, never above 30 per inbox per day, every follow-up in the same thread |
@@ -184,7 +194,7 @@ The project is delivered as a tested system with a simulated campaign. No real o
 | Approved claims and sending domain | 42works |
 | Postal address: 42works sends it after Christmas. The work continues without it, but `--live` refuses to start until it is set | 42works |
 | Check that outreach complies with CASL and other applicable law (the system enforces opt-outs but does not establish a legal basis for contact) | 42works and the team |
-| HITL interface (T6) connected to `review.py` | T6 |
+| Decide who reviews and on which computer: the review interface (T6) opens only on the machine that holds the campaign database | 42works |
 | `public_server.py` online over HTTPS, on an always-on machine (see `INTEGRATION.md`). **The unsubscribe page is mandatory: the link in each email does nothing until it is online** | T9, T12, and the 42works domain |
 | SPF, DKIM and DMARC on the sending domain | T12 and 42works |
 | Domain warm-up. **Out of the project scope** (Dec 2026): 42works does it once it has the domain | 42works |

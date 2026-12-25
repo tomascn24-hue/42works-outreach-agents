@@ -14,7 +14,7 @@ For the QA tester (Abdou). It takes about an hour and a half and needs no API ke
 python -m unittest discover -s tests
 ```
 
-**Expected:** the last lines say `Ran 223 tests` (or more) and `OK`. Note the number of tests and the time. Anything else is a failure: copy the error text.
+**Expected:** the last lines say `Ran 239 tests` (or more) and `OK`. Note the number of tests and the time. Anything else is a failure: copy the error text.
 
 ## Test 2: simulated campaign
 
@@ -136,6 +136,23 @@ python rehearsal.py
 
 **Expected:** the last line says `11 of 11 checks passed`. It runs a simulated campaign against the real public server on your computer; no email is sent.
 
+### Test 11: review interface (T6)
+
+```bash
+python review_ui.py
+```
+
+Sign in with your name and the access code from the terminal. All the data is fictional and is discarded at the end.
+
+1. **Drafts:** approve one, edit one, reject one. Each must disappear from the list with a confirmation message.
+2. **Replies:** choose "Record decision" and "Opt out".
+3. **Proposals:** approve the change.
+4. **Exceptions:** return the lead to the queue, and mark the unconfirmed email as "Not sent".
+5. **Pause sending**, then **Resume sending** with a reason.
+6. **Activity:** every decision above is listed with your name.
+
+**Expected:** no step shows "Unknown decision" or another error. Press Ctrl+C in the terminal to stop.
+
 ## Recording the results
 
 1. **Issue tracker:** **Abdou (M08)** is the tester for all the tasks: D1.3 and D2.1 to D2.7. Run the tests that cover each row, then change **Test status** from `Pending` to `Pass` or `Fail`:
@@ -148,6 +165,7 @@ python rehearsal.py
    | 5 | D2.7 "Repository" |
    | 6 to 9 | OUT-066 to OUT-074 (see the table in Test 6) |
    | 10 | OUT-050 and OUT-076 (T9 code; the online part stays open) |
+   | 11 | OUT-048 and OUT-049 (T6) |
 
    Only set `Pass` for a row you have actually checked.
 2. **Notes column:** add the date of your test and any problem you found.

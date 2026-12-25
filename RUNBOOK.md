@@ -6,7 +6,7 @@ For the people who run campaigns at 42works and the team that supports them. Com
 
 | When | Who | What |
 |---|---|---|
-| Morning | Reviewer | `review-list`: check each draft against its sources, then `approve`, `edit` or `reject --feedback` |
+| Morning | Reviewer | `python review_ui.py --db campaign.sqlite3` in the browser, or `review-list`: check each draft against its sources, then `approve`, `edit` or `reject --feedback` |
 | Every hour (scheduler) | System | `cycle --live`: research, draft, send, follow-ups and learning |
 | Every 5 minutes (scheduler) | System | `poll-inbox` for each sending mailbox: replies, opt-outs and automatic replies |
 | After the last cycle of the day | Operator | `stuck-list` must be empty; resolve anything listed (see below) |

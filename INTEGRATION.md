@@ -22,6 +22,8 @@ ctx = Context(DB("campaign.sqlite3"))
 
 ## T6: review interface
 
+**Written:** `review_ui.py` and `ui/` (T6) cover all the screens below. `python review_ui.py` opens a practice session with fictional data; `python review_ui.py --db campaign.sqlite3` opens an existing campaign. It listens only on this computer (127.0.0.1), with an access code created at each start and one reviewer per run. It is not meant to be put online: that would need HTTPS and real user accounts. The rest of this section is the reference it was built from.
+
 All the logic exists in `outreach/review.py` and the agents. The UI only shows data and calls these functions. Every action needs the reviewer's name, which is stored in the audit log, so the UI must know who is logged in.
 
 ```python
