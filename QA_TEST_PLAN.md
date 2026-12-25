@@ -14,7 +14,7 @@ For the QA tester (Abdou). It takes about an hour and a half and needs no API ke
 python -m unittest discover -s tests
 ```
 
-**Expected:** the last lines say `Ran 190 tests` (or more) and `OK`. Note the number of tests and the time. Anything else is a failure: copy the error text.
+**Expected:** the last lines say `Ran 215 tests` (or more) and `OK`. Note the number of tests and the time. Anything else is a failure: copy the error text.
 
 ## Test 2: simulated campaign
 
@@ -128,6 +128,14 @@ python -m outreach --db qa.sqlite3 collect-sites sites.csv
 
 **Expected:** a summary such as `{"sites": 1, "added": N, "skipped": 0 or 1, "unreadable": 0}`. The file may use `,` or `;` (Excel) as separator. If `unreadable` is above 0, those rows had no website the agent could read. Every address added must end in the company's own domain. Many sites publish no address at all: `added: 0` is then correct. Delete `qa.sqlite3` afterwards, because it may hold real addresses.
 
+### Test 10: unsubscribe page and open pixel (T9)
+
+```bash
+python rehearsal.py
+```
+
+**Expected:** the last line says `11 of 11 checks passed`. It runs a simulated campaign against the real public server on your computer; no email is sent.
+
 ## Recording the results
 
 1. **Issue tracker:** **Abdou (M08)** is the tester for all the tasks: D1.3 and D2.1 to D2.7. Run the tests that cover each row, then change **Test status** from `Pending` to `Pass` or `Fail`:
@@ -139,6 +147,7 @@ python -m outreach --db qa.sqlite3 collect-sites sites.csv
    | 4 | D2.5 "Reply classification" |
    | 5 | D2.7 "Repository" |
    | 6 to 9 | OUT-066 to OUT-074 (see the table in Test 6) |
+   | 10 | OUT-050 and OUT-076 (T9 code; the online part stays open) |
 
    Only set `Pass` for a row you have actually checked.
 2. **Notes column:** add the date of your test and any problem you found.

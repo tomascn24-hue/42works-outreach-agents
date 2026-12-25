@@ -1,0 +1,11 @@
+# Caddy gets and renews the HTTPS certificate by itself. Replace the domain with the real one.
+# Do not add a "log" line: access logs would store the unsubscribe tokens.
+outreach.example.com {
+	@public path /u/* /o/*
+	handle @public {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		respond 404
+	}
+}

@@ -1,0 +1,21 @@
+# systemd unit: starts the public server with the machine and restarts it if it stops.
+# Replace the user and the paths. The user must be the one that runs the campaign,
+# because both write to the same database file.
+[Unit]
+Description=42works outreach public endpoints
+After=network.target
+
+[Service]
+User=outreach
+WorkingDirectory=/opt/outreach/42works-outreach-agents
+ExecStart=/usr/bin/python3 public_server.py --db /opt/outreach/data/campaign.sqlite3
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/outreach/data
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

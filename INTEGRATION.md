@@ -90,6 +90,15 @@ If `simulated` is true, show a clear banner: the figures are not real campaign r
 
 ## T9 and T12: endpoints
 
+**The unsubscribe page and the open pixel are written:** `public_server.py` (T9) serves `/u/<token>` and `/o/<token>` with the standard library only. They still have to be put online, which needs an always-on machine and the domain:
+
+1. Run the server on the campaign's machine, on the same database file: `python public_server.py --db campaign.sqlite3`.
+2. Put HTTPS in front of it. `deploy/` has an example for Caddy and a systemd unit: replace the domain, the user and the paths.
+3. Set `unsubscribe_base_url` to `https://<domain>/u/` and `open_tracking_base_url` to `https://<domain>/o/`.
+4. Before the first real email, check the public addresses: `python public_server.py --db campaign.sqlite3 --check`.
+
+`python rehearsal.py` runs a simulated campaign against the real server on this computer and must end with "11 of 11 checks passed". The two webhooks below are not served, because IONOS and Google Calendar do not use them.
+
 The parsing, signature checks and calls are already written in `outreach/integration.py` and covered by tests. Each endpoint only reads the raw body (bytes) and headers, calls one function, and returns the status code it gives back.
 
 | Method and path | Call | Notes |
@@ -192,6 +201,7 @@ Once 42works buys the domain and gives access, set up the IONOS mailboxes on it 
 
 ## Checklist before the first real email
 
+- [ ] `python public_server.py --db campaign.sqlite3 --check` says the public links work.
 - [ ] The unsubscribe page works from a phone, with no login.
 - [ ] A test email's open shows up in the report (open pixel endpoint working; open the email with images shown).
 - [ ] A test email to a non-existent address is marked bounced after the next `poll-inbox`.
